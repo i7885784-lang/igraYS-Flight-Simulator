@@ -1,0 +1,37 @@
+name: Review aircraft from Windows ZIP
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/free-flight-photos.yml]
+permissions:
+  contents: write
+jobs:
+  photos:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      TAG: free-flight-01
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/free-flight
+            screenshots
+      - run: pip install Pillow
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -p FreeFlight_x64.zip
+          python -m zipfile -e FreeFlight_x64.zip .
+          for model in Su30SM Su27 MiG29 Su34 Su47 Su57; do
+            python changes/free-flight/capture.py "$model" "$TAG"
+          done
+      - shell: bash
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add screenshots/"$TAG"/*.png
+          git commit -m "Capture external views of $TAG"
+          git push origin HEAD:refs/heads/evidence/$TAG-$GITHUB_RUN_ID
