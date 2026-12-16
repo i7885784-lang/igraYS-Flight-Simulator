@@ -68,3 +68,39 @@ patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
 patch('YSFLIGHT/src/ui/fsrunloop.cpp','pitchRate=%.6f highAlpha=%d','pitchRate=%.6f rollRate=%.6f yawRate=%.6f highAlpha=%d')
 patch('YSFLIGHT/src/ui/fsrunloop.cpp', 'return r.p()*180.0/YsPi;})(),int(p.IsSu30HighAlphaMode())', 'return r.p()*180.0/YsPi;})(),([&](){YsAtt3 r;p.GetRotationSpeed(r);return r.b()*180.0/YsPi;})(),([&](){YsAtt3 r;p.GetRotationSpeed(r);return r.h()*180.0/YsPi;})(),int(p.IsSu30HighAlphaMode())')
 print('Patched high-alpha manual control; no geometry/aircraft DAT changes')
+
+vehicle='YSFLIGHT/src/vehicle/'
+put(vehicle+'flight_effects.h',(stage/'flight_effects.h').read_text())
+cpp=vehicle+'fsairplaneproperty.cpp'
+patch(cpp,'double FsAirplaneProperty::GetDrag(', '#include "flight_effects.h"\n\ndouble FsAirplaneProperty::GetDrag(')
+anchor='drag=0.5*cd*staRho*vel*vel*chWingArea;'
+patch(cpp,anchor,'''if(chIsJet==YSTRUE && chVMax>340.0)
+    {
+        const double sound=FsGetMachOne(staPosition.y()+staBaseElevation);
+        if(sound>0.0)
+        {
+            cd+=chCdZero*FlightEffects::wave(vel/sound);
+        }
+    }
+    '''+anchor)
+anchor='YSBOOL FsAirplaneProperty::IsTrailingVapor(void) const\n{'
+patch(cpp,anchor,anchor+'''
+    if(chIsJet==YSTRUE && chClass==FSCL_AIRPLANE)
+    {
+        if(IsOnGround()==YSTRUE) return YSFALSE;
+        const double sound=FsGetMachOne(staPosition.y()+staBaseElevation);
+        return FlightEffects::trails(GetG(),0.5*staRho*staV*staV,
+            sound>0 ? staV/sound : 0.0) ? YSTRUE : YSFALSE;
+    }''')
+patch('YSFLIGHT/src/core/fssimulation.cpp','DrawVapor(currentTime,0.5,4,','DrawVapor(currentTime,0.9,4,')
+path='YSFLIGHT/src/core/fsexistence.cpp'
+text=(root/path).read_text()
+start=text.index('void FsAirplane::MakeVaporVertexArray')
+end=text.index('drewPrevious=YSTRUE;',start)
+block=text[start:end]
+updated=block.replace('fakeRecord.smoke=1;', 'fakeRecord.vapor=1;')
+updated=updated.replace('idx++; // Trick','if(t<=t0) return;\n        idx++;')
+updated=updated.replace('alpha=(float)YsSqr((t-t0)/(t1-t0));',
+    'alpha=(float)YsSqr(YsBound((tm0-t0)/(t1-t0),0.0,1.0));')
+assert 'fakeRecord.vapor=1;' in updated and 'if(t<=t0)' in updated and 'YsBound((tm0' in updated
+patch(path,block,updated)

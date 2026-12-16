@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[2];STAGE=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'changes/su30sm-nozzle-vector'));from prepare import source,pe,SHA
 OLD={32:('x86','4a30f79a697f558979e3f1b1f8d23ede083c0c0769ff79e54d58bd10912637a4'),64:('x64','62f5d07fe623880dbb89862bec7e77e00643efd13bcca0b100b361ff03d69d52')}
 MODEL='e869eb09b071299f570fe840e24cd964c925cd74d2ad68ecaf1fea6818f6ab55';COCKPIT='564308f1149862461dbc254dfb4372475a067ed0182eb61faf9d7345fa1807b9'
-FILES=['YSFLIGHT/src/vehicle/fsairplaneproperty.cpp','YSFLIGHT/src/vehicle/fsairplaneproperty.h','YSFLIGHT/src/vehicle/su30_nozzles.h','YSFLIGHT/src/vehicle/su30_high_alpha.h','YSFLIGHT/src/core/fssimulation.cpp','YSFLIGHT/src/ui/fsrunloop.cpp','public/src/ysgebl/src/shellrender/ysvisual.cpp']
+FILES=['YSFLIGHT/src/vehicle/flight_effects.h','YSFLIGHT/src/core/fsexistence.cpp','YSFLIGHT/src/vehicle/fsairplaneproperty.cpp','YSFLIGHT/src/vehicle/fsairplaneproperty.h','YSFLIGHT/src/vehicle/su30_nozzles.h','YSFLIGHT/src/vehicle/su30_high_alpha.h','YSFLIGHT/src/core/fssimulation.cpp','YSFLIGHT/src/ui/fsrunloop.cpp','public/src/ysgebl/src/shellrender/ysvisual.cpp']
 def baseline(bits):
  arch,sha=OLD[bits];dest=ROOT/'work/previous'/f'Su30SM_VectorNozzles_Windows_{arch}.zip';dest.parent.mkdir(parents=True,exist_ok=True)
  if not dest.exists():

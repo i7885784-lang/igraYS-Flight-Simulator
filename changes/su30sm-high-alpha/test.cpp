@@ -1,3 +1,4 @@
+#include "flight_effects.h"
 #include "su30_high_alpha.h"
 #include "../su30sm-nozzle-vector/su30_nozzles.h"
 #include <cassert>
@@ -18,6 +19,18 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ assert(!FlightEffects::trails(1,50000,1));
+ assert(!FlightEffects::trails(6,500,.1));
+ assert(FlightEffects::trails(3.5,20000,.7));
+ assert(FlightEffects::trails(-2,20000,.7));
+ assert(FlightEffects::trails(2,50000,1));
+ assert(!FlightEffects::trails(2,50000,1.2));
+ for(int i=0;i<=2500;++i){
+  double m=i*.001,w=FlightEffects::wave(m);
+  assert(w>=0 && w<=.18 && std::fabs(w-FlightEffects::wave(m+.001))<.0013);
+  if(m<=.82 || m>=1.38) assert(w==0);
+ }
+ assert(FlightEffects::wave(1.04)>.179);
  double rate=0,angle=0;const double dt=.01;
  for(int i=0;i<250;++i){double t=i*dt;double stick=t<.5?2*t:(t<.72?1-(t-.5)*4.5:0);rate+=rollAcceleration(stick,rate,1)*dt;angle+=rate*dt;}
  assert(std::abs(rate)<.001 && angle>10*Pi/180 && angle<45*Pi/180);
