@@ -1,0 +1,43 @@
+name: Free flight corresponding sources
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/free-flight-source.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/free-flight
+            changes/su30sm-high-alpha
+            changes/su30sm-nozzle-vector
+            changes/su30sm-control-base
+            dist/su30sm-nozzle-vector
+            .github/workflows
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download su30sm-control-base-20261115 -p '*FullSources.zip' -p '*Windows_x64.zip' -D /tmp/flightbase
+          gh run download 49839166988 -n Su30SM-ControlBase-build-64 -D built
+      - run: |
+          PYTHONPATH=changes/su30sm-nozzle-vector python -c "from prepare import *;source(Path('/tmp/runjet'))"
+          python changes/su30sm-high-alpha/patch.py /tmp/runjet/engine
+          python - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          for n,h in json.loads(Path('built/build-info.json').read_text())['source_files'].items():
+              assert hashlib.sha256((Path('/tmp/runjet/engine')/n).read_bytes()).hexdigest()==h,n
+          PY
+          python changes/free-flight/sources.py
+          sha256sum /tmp/FreeFlight_Sources.zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view free-flight-01 --json isDraft --jq .isDraft)" = true
+          gh release upload free-flight-01 /tmp/FreeFlight_Sources.zip
