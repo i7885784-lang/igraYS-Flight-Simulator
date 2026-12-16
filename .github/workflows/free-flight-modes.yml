@@ -9,7 +9,7 @@ permissions:
 jobs:
   modes:
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -30,8 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 49839166988 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D work/built
-          gh release download free-flight-01 -p FreeFlight_${{ matrix.arch }}.zip
+          for i in {1..30}; do gh run download 49842858973 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D work/built && break; sleep 15; done
+          for i in {1..30}; do gh release download free-flight-02 -p FreeFlight_${{ matrix.arch }}.zip && break; sleep 15; done
       - shell: bash
         run: |
           python - <<'PY'

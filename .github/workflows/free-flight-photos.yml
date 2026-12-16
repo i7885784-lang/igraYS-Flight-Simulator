@@ -8,9 +8,9 @@ permissions:
 jobs:
   photos:
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 24
     env:
-      TAG: free-flight-01
+      TAG: free-flight-02
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" -p FreeFlight_x64.zip
+          for i in {1..45}; do gh release download "$TAG" -p FreeFlight_x64.zip && break; sleep 15; done
           python -m zipfile -e FreeFlight_x64.zip .
           for model in Su30SM Su27 MiG29 Su34 Su47 Su57; do
             python changes/free-flight/capture.py "$model" "$TAG"
