@@ -137,3 +137,15 @@ patch(cpp,sample,'')
 patch(cpp,'    auto approach=[dt](double &value,double target,double rate)',sample+'''
     if(IsOnGround()==YSTRUE) su30HighAlphaMode=false;
     auto approach=[dt](double &value,double target,double rate)''')
+patch(cpp,'\tstaAttitude.NoseUp(staVPitch*dt);','''    if(su30HighAlphaMode && dt>YsTolerance && IsOnGround()!=YSTRUE &&
+       ctlGControllerSwitch!=YSTRUE && ctlAOAControllerSwitch!=YSTRUE && ctlPitchControllerSwitch!=YSTRUE)
+    {
+        const double ceiling=GameShowAngle()*YsPi/180;
+        if(ceiling>0 && staVPitch>0)
+        {
+            // Reserve a small margin for travel direction changes between physics ticks.
+            const double advance=FlightEffects::pitchStep(staVPitch*dt,staAOA,ceiling-YsPi/180);
+            staVPitch=advance/dt;
+        }
+    }
+    staAttitude.NoseUp(staVPitch*dt);''')

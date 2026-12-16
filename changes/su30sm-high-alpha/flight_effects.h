@@ -59,3 +59,15 @@ inline void response(const Feel &p,double fuel,double mach,double stall,
     yaw*=p.yaw*air*(1-.14*weight)*(1-.5*loss);
 }
 }
+
+namespace FlightEffects
+{
+// Bound the game's pitch step before applying it, including on slow frames.
+// Leave reverse input and externally induced motion alone.
+inline double pitchStep(double request,double current,double ceiling)
+{
+    if(request<=0) return request;
+    const double room=ceiling-current;
+    return room<=0 ? 0 : (request>room ? room : request);
+}
+}

@@ -23,6 +23,16 @@ int main(){
  for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
   auto p=FlightEffects::profile(id);
   assert(p && p->showAngle>0);
+  for(double dt:{.005,.016,.04,.08,.15,.25}){
+   const double cap=p->showAngle*Pi/180;
+   double current=0;
+   for(int i=0;i<1000;++i){
+    current+=FlightEffects::pitchStep(1.3*dt,current,cap);
+    assert(current<=cap+1e-10);
+   }
+   assert(std::abs(current-cap)<1e-10);
+   assert(FlightEffects::pitchStep(-dt,current,cap)==-dt);
+  }
   exercise(166.67,.02,true,0,p->showAngle*Pi/180);
   assert(p && FlightEffects::envelope(*p,.5)>FlightEffects::envelope(*p,1.8));
   double x=1,y=1,z=1,a=1,b=1,c=1;
