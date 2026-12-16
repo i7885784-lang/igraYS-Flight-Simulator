@@ -72,7 +72,7 @@ print('Patched high-alpha manual control; no geometry/aircraft DAT changes')
 vehicle='YSFLIGHT/src/vehicle/'
 put(vehicle+'flight_effects.h',(stage/'flight_effects.h').read_text())
 cpp=vehicle+'fsairplaneproperty.cpp'
-patch(cpp,'double FsAirplaneProperty::GetDrag(', '#include "flight_effects.h"\n\ndouble FsAirplaneProperty::GetDrag(')
+put(cpp,'#include "flight_effects.h"\n'+(root/cpp).read_text())
 anchor='drag=0.5*cd*staRho*vel*vel*chWingArea;'
 patch(cpp,anchor,'''if(chIsJet==YSTRUE && chVMax>340.0)
     {
@@ -104,3 +104,26 @@ updated=updated.replace('alpha=(float)YsSqr((t-t0)/(t1-t0));',
     'alpha=(float)YsSqr(YsBound((tm0-t0)/(t1-t0),0.0,1.0));')
 assert 'fakeRecord.vapor=1;' in updated and 'if(t<=t0)' in updated and 'YsBound((tm0' in updated
 patch(path,block,updated)
+anchor='staDVPitch=(inputAOA-staAOA)*kPitch-staVPitch*bPitch;'
+patch(cpp,anchor,'''double demand=inputAOA;
+            if(IsOnGround()!=YSTRUE && !su30HighAlphaMode)
+            {
+                if(const auto *feel=FlightEffects::profile(GetIdentifier()))
+                {
+                    const double scale=FlightEffects::envelope(*feel,staV/FsGetMachOne(staPosition.y()+staBaseElevation));
+                    demand*=1+(scale-1)*FlightEffects::smooth(fabs(ctlElevator));
+                }
+            }
+            staDVPitch=(demand-staAOA)*kPitch-staVPitch*bPitch;''')
+anchor='\t}\n\telse if(staState==FSDEADSPIN)'
+patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE && !su30HighAlphaMode)
+        {
+            if(const auto *feel=FlightEffects::profile(GetIdentifier()))
+            {
+                const double fuel=chMaxFuelLoad>0 ? staFuelLoad/chMaxFuelLoad : 0;
+                const double stall=YsGreater(staAOA-chMaxAOA,chMinAOA-staAOA);
+                FlightEffects::response(*feel,fuel,staV/FsGetMachOne(staPosition.y()+staBaseElevation),
+                    stall/(YsPi/12),staDVPitch,staDVRoll,staDVYaw);
+            }
+        }
+'''+anchor)

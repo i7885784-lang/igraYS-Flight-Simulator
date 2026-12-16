@@ -2,7 +2,7 @@ name: Flight effects Windows build
 on:
   push:
     branches: [feature/flight-effects]
-    paths: [.github/workflows/flight-effects.yml]
+    paths: [.github/workflows/flight-effects.yml, changes/su30sm-high-alpha/**]
   workflow_dispatch:
 permissions:
   contents: read

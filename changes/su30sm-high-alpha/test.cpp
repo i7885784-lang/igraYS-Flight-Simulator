@@ -19,6 +19,20 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ assert(!FlightEffects::profile("OTHER"));
+ for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
+  auto p=FlightEffects::profile(id);
+  assert(p && FlightEffects::envelope(*p,.5)>FlightEffects::envelope(*p,1.8));
+  double x=1,y=1,z=1,a=1,b=1,c=1;
+  FlightEffects::response(*p,0,.4,0,x,y,z);
+  FlightEffects::response(*p,1,.4,0,a,b,c);
+  assert(x>a && y>b && z>c);
+  for(int m=0;m<=250;m++){
+   double pitch=1,roll=1,yaw=1;
+   FlightEffects::response(*p,.5,m*.01,1,pitch,roll,yaw);
+   assert(pitch>0 && roll>0 && yaw>0 && roll<y);
+  }
+ }
  assert(!FlightEffects::trails(1,50000,1));
  assert(!FlightEffects::trails(6,500,.1));
  assert(FlightEffects::trails(3.5,20000,.7));
