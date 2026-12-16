@@ -36,6 +36,8 @@ for bat in sorted(rt.glob('Play_*.bat')):
     original=script.read_text()
     assert f'FILE:OPEN {model}_Play.yfs' in original and 'WAITFOR:FLYING' in original
     test=root/(model+'.script')
+    inspect=bits==64 and model=='Su57'
+    if inspect:original+='\nFLIGHTCMD:REPORT\nSLEEP:400\nFLIGHTCMD:REPORT\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*240)
     test.write_text(original+'\n'+('FLIGHTCMD:REPORT\nSLEEP:350\n'*16)+'SLEEP:30000\n')
     profile=root/model
     profile.mkdir()
@@ -52,6 +54,35 @@ for bat in sorted(rt.glob('Play_*.bat')):
                 times=[float(v) for v in re.findall(r'V7REPORT time=([0-9.]+)',data)]
                 if times and times[-1]>times[0]+.25:
                     window=focus(game)
+                    if inspect:
+                        u.SetForegroundWindow(window)
+                        def tap(code,duration=.35):
+                            key(code,True)
+                            try:time.sleep(duration)
+                            finally:key(code,False)
+                            time.sleep(.35)
+                        def samples():
+                            text=log.read_text(errors='replace')
+                            return [dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in text.splitlines() if line.startswith('MODELCHECK ')]
+                        time.sleep(.6)
+                        tap(0x27,.5)
+                        time.sleep(2)
+                        frames=samples()
+                        assert frames and max(abs(float(f['aileron'])) for f in frames)>.01,frames[-1:]
+                        rudder=max(abs(float(f['rudder'])) for f in frames)
+                        print('Su57 single key frames',len(frames),'max rudder',rudder,'end roll',frames[-1]['rollRate'],flush=True)
+                        assert rudder<.001 and abs(float(frames[-1]['aileron']))<.01
+                        tap(8)
+                        tap(0x31)
+                        time.sleep(2)
+                        ap=samples()[len(frames):]
+                        assert ap and any(abs(float(f['aileron']))>.01 for f in ap),'No turn command from autopilot'
+                        tap(8)
+                        tap(0x30)
+                        time.sleep(2)
+                        manual=samples()[-3:]
+                        print('Su57 after Backspace 0',[(f['aileron'],f['rudder']) for f in manual],flush=True)
+                        assert manual and all(abs(float(f['rudder']))<.001 and abs(float(f['aileron']))<.01 for f in manual)
                     for mode in [1,0]:
                         toggle()
                         until=time.monotonic()+10
