@@ -47,7 +47,12 @@ def wait(needle,timeout=100):
  raise RuntimeError('Timeout '+needle+'\n'+log.read_text(errors='replace')[-1800:])
 def key(k,down):u.keybd_event(k,0,0 if down else 2,0)
 def toggle():
- u.SetForegroundWindow(window);time.sleep(.2);key(0x11,True);time.sleep(1.2 if bits==32 else .4);key(0x4C,True);time.sleep(1.2 if bits==32 else .5);key(0x4C,False);time.sleep(.1);key(0x11,False);time.sleep(.2)
+ u.SetForegroundWindow(window)
+ time.sleep(.2)
+ key(0x59,True)
+ time.sleep(.65 if bits==32 else .3)
+ key(0x59,False)
+ time.sleep(.3)
 def shot(n):pass # No video or repeated captures.
 def tap(k):
  key(k,True);time.sleep(1.2 if bits==32 else .4);key(k,False);time.sleep(.3)

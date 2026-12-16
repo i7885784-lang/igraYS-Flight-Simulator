@@ -21,10 +21,9 @@ patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
       '        su30Nozzles.update(dt,staThrottle,YSTRUE==ctlAb && staThrottle>.90,running,staV,staAOA,',
       '        su30AoaRate=su30HaveAoaSample?std::remainder(staAOA-su30PreviousAoa,2*YsPi)/dt:staVPitch;\n        su30PreviousAoa=staAOA;su30HaveAoaSample=true;\n        su30Nozzles.update(dt,staThrottle,YSTRUE==ctlAb && staThrottle>.90,running,staV,staAOA,')
-patch('YSFLIGHT/src/core/fssimulation.cpp','                if(mainWindowViewmode==FSCOCKPITVIEW && rawKey==FSKEY_SPACE)continue;','''                if(rawKey==FSKEY_L && FsGetKeyState(FSKEY_CTRL)==YSTRUE && FsGetKeyState(FSKEY_SHIFT)!=YSTRUE && GetPlayerAirplane() &&
+patch('YSFLIGHT/src/core/fssimulation.cpp','                if(mainWindowViewmode==FSCOCKPITVIEW && rawKey==FSKEY_SPACE)continue;','''                if(rawKey==FSKEY_Y && FsGetKeyState(FSKEY_CTRL)!=YSTRUE && FsGetKeyState(FSKEY_SHIFT)!=YSTRUE && FsGetKeyState(FSKEY_ALT)!=YSTRUE && subMenu.GetSubMenu()==FSSUBMENU_NONE && GetPlayerAirplane() &&
                    GetPlayerAirplane()->Prop().GameShowAngle()>0)
                 {
-                    if(subMenu.GetSubMenu()==FSSUBMENU_INFLTCONFIG)subMenu.SetSubMenu(this,FSSUBMENU_NONE);
                     auto &p=GetPlayerAirplane()->Prop();
                     if(p.IsSu30HighAlphaMode() && fabs(p.GetAOA())>YsDegToRad(25.0))
                     {AddTimedMessage("Reduce AOA below 25 deg before re-engaging limiter");SetIgnoreThisKeyHolding(rawKey);continue;}
@@ -32,7 +31,7 @@ patch('YSFLIGHT/src/core/fssimulation.cpp','                if(mainWindowViewmod
                     {AddTimedMessage("Show mode: airborne below 720 km/h only");SetIgnoreThisKeyHolding(rawKey);continue;}
                     p.SetSu30HighAlphaMode(!p.IsSu30HighAlphaMode());
                     char modeText[128];
-                    snprintf(modeText,sizeof(modeText),p.IsSu30HighAlphaMode()?"Ctrl+L: Show mode | AOA %.0f deg":"Ctrl+L: Normal mode | AOA %.0f deg",p.IsSu30HighAlphaMode()?p.GameShowAngle():p.GameNormalAngle());
+                    snprintf(modeText,sizeof(modeText),p.IsSu30HighAlphaMode()?"Y: Show mode | AOA %.0f deg":"Y: Normal mode | AOA %.0f deg",p.IsSu30HighAlphaMode()?p.GameShowAngle():p.GameNormalAngle());
                     AddTimedMessage(modeText);
                     printf("SU30_HIGH_ALPHA enabled=%d\\n",int(p.IsSu30HighAlphaMode()));fflush(stdout);
                     SetIgnoreThisKeyHolding(rawKey);continue;
