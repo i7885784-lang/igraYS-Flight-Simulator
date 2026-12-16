@@ -40,4 +40,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(gh release view free-flight-01 --json isDraft --jq .isDraft)" = true
-          gh release upload free-flight-01 /tmp/FreeFlight_Sources.zip
+          gh release upload free-flight-01 /tmp/FreeFlight_Sources.zip --clobber

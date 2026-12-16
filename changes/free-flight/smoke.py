@@ -18,6 +18,8 @@ for bat in sorted(rt.glob('Play_*.bat')):
     profile=root/model
     profile.mkdir()
     cfg=rt/('config-su30' if model=='Su30SM' else 'config')
+    assert 'OPENDEMO FALSE' in (cfg/'option.cfg').read_text()
+    assert '-configdir' in command and '-userdir' in command
     log=root/(model+'.log')
     with log.open('wb') as stream:
         game=subprocess.Popen([exe,'-userdir',profile,'-configdir',cfg,'-script',test],cwd=rt,stdout=stream,stderr=stream)

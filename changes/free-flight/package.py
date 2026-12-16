@@ -43,6 +43,10 @@ def package(base,bits,exe,out):
             if name.endswith('.lst'):
                 for low,main in duplicates.items():
                     data=data.replace(low.encode(),main.encode())
+            if name=='config/option.cfg':
+                data=data.replace(b'OPENDEMO TRUE',b'OPENDEMO FALSE')
+            if name.startswith('Play_') and name!='Play_Su30SM.bat':
+                data=data.replace(b'start "" ',b'if not exist "user" mkdir "user"\r\nstart "" ').replace(b' -script ',b' -userdir "%~dp0user" -configdir "%~dp0config" -script ')
             if name=='Play_Su30SM.bat':data=old.read(f'runtime/Play_Su30SM_{bits}.bat')
             if name.startswith('aircraft/') and name.endswith('.dat') and Path(name).stem in CURVES:
                 data=tune(data,CURVES[Path(name).stem])
