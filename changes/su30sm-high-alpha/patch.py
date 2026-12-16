@@ -43,13 +43,19 @@ put('YSFLIGHT/src/vehicle/su30_high_alpha.h',(stage/'su30_high_alpha.h').read_te
 
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h',
  ' bool IsSu30HighAlphaMode() const { return su30HighAlphaMode; }',
- ' bool IsSu30HighAlphaMode() const { return su30HighAlphaMode; }\n bool IsSu30ManualAirborne() const {return 0==strcmp(GetIdentifier(),"SU-30SM_CUSTOM") && IsOnGround()!=YSTRUE && ctlBankControllerSwitch!=YSTRUE && ctlPitchControllerSwitch!=YSTRUE && ctlGControllerSwitch!=YSTRUE && ctlAOAControllerSwitch!=YSTRUE;}')
-patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
- 'void FsAirplaneProperty::SmartRudder(const double & /*dt*/)\n{',
- 'void FsAirplaneProperty::SmartRudder(const double & /*dt*/)\n{\n    // Manual Su30 yaw feedback is handled once, with a non-singular sideslip.\n    if(IsSu30ManualAirborne()){ctlRudderControl=0;return;}')
+ ' bool IsSu30HighAlphaMode() const { return su30HighAlphaMode; }\n bool IsSu30ManualAirborne() const {return manualGameInput && 0==strcmp(GetIdentifier(),"SU-30SM_CUSTOM") && IsOnGround()!=YSTRUE && ctlBankControllerSwitch!=YSTRUE && ctlPitchControllerSwitch!=YSTRUE && ctlGControllerSwitch!=YSTRUE && ctlAOAControllerSwitch!=YSTRUE;}')
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
  '\t\tstaDVRoll=(inputROLL-staVRoll)*kRoll;',
- '\t\tstaDVRoll=(inputROLL-staVRoll)*kRoll;\n        if(IsSu30ManualAirborne())\n        {\n            YsVec3 flow;staAttitude.MulInverse(flow,staVelocity);\n            const double beta=Su30HighAlpha::sideslip(flow.x(),flow.y(),flow.z());\n            staDVRoll=Su30HighAlpha::rollAcceleration(ctlAileron,staVRoll,kRoll/3.0);\n            staDVYaw=YsBound((chMaxInputSSA*GetRudderUserInput()-beta)*kYaw-staVYaw*chYawStabConst,-YsPi*2/3,YsPi*2/3);\n        }')
+ """\t\tstaDVRoll=(inputROLL-staVRoll)*kRoll;
+        if(manualGameInput && IsOnGround()!=YSTRUE)
+        {
+            // Neutral yaw input damps rotation without steering toward the velocity vector.
+            staDVYaw=YsBound(chMaxInputSSA*GetRudderUserInput()*kYaw-staVYaw*chYawStabConst,-YsPi*2/3,YsPi*2/3);
+        }
+        if(IsSu30ManualAirborne())
+        {
+            staDVRoll=Su30HighAlpha::rollAcceleration(ctlAileron,staVRoll,kRoll/3.0);
+        }""")
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
  ')),ctlAileron,GetRudder(),staVPitch,staVRoll,staVYaw);',
  ')),(IsSu30ManualAirborne()?Su30HighAlpha::rollDemand(ctlAileron)/(2*YsPi):ctlAileron),(IsSu30ManualAirborne()?GetRudderUserInput():GetRudder()),staVPitch,staVRoll,staVYaw);')
@@ -117,7 +123,16 @@ patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE && !su30HighAlphaMode)
         }
 '''+anchor)
 
-patch(vehicle+'fsairplaneproperty.h','bool IsSu30HighAlphaMode() const', '''double GameNormalAngle() const;
+patch(vehicle+'fsairplaneproperty.h','bool IsSu30HighAlphaMode() const', '''private:
+ bool manualGameInput=false;
+ public:
+ void SetManualGameInput(bool active)
+ {
+     manualGameInput=active && IsOnGround()!=YSTRUE && GameShowAngle()>0;
+     if(manualGameInput) TurnOffSmartRudder();
+ }
+ bool HasManualGameInput() const { return manualGameInput; }
+ double GameNormalAngle() const;
  double GameShowAngle() const;
  bool IsSu30HighAlphaMode() const''')
 patch(cpp,'void FsAirplaneProperty::UpdateExternalMechanisms(double dt)', '''double FsAirplaneProperty::GameShowAngle() const
@@ -149,3 +164,9 @@ patch(cpp,'\tstaAttitude.NoseUp(staVPitch*dt);','''    if(su30HighAlphaMode && d
         }
     }
     staAttitude.NoseUp(staVPitch*dt);''')
+sim='YSFLIGHT/src/core/fssimulation.cpp'
+anchor='airplane->Prop().Move(dt,aircraftCarrierList,*weather);'
+patch(sim,anchor,'''airplane->Prop().SetManualGameInput(airplane==GetPlayerAirplane() &&
+                airplane->netType==FSNET_LOCAL && airplane->GetAutopilot()==nullptr);
+            '''+anchor)
+patch(sim,'if(cfgPtr->autoCoordination==YSTRUE &&','''if(!airplane->Prop().HasManualGameInput() && cfgPtr->autoCoordination==YSTRUE &&''')
