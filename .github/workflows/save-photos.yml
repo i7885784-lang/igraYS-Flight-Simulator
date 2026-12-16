@@ -1,0 +1,27 @@
+name: Save Su30SM screenshots
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/save-photos.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: screenshots
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49718309344
+          github-token: ${{ github.token }}
+          name: photos
+          path: screenshots/Su30SM
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add screenshots/Su30SM/*.png
+          git commit -m 'Save external views from Windows capture 49718309344'
+          git push origin HEAD:feature/flight-effects
