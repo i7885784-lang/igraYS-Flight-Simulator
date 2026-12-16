@@ -21,7 +21,12 @@ script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'g
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
 def key(k,down):u.keybd_event(k,0,0 if down else 2,0)
 def toggle():
- u.SetForegroundWindow(window);time.sleep(.2);key(0x11,True);time.sleep(1.2 if bits==32 else .4);key(0x4C,True);time.sleep(1.2 if bits==32 else .5);key(0x4C,False);time.sleep(.1);key(0x11,False);time.sleep(.2)
+ u.SetForegroundWindow(window)
+ time.sleep(.2)
+ key(0x59,True)
+ time.sleep(.65 if bits==32 else .3)
+ key(0x59,False)
+ time.sleep(.3)
 
 def wait(needle,timeout=100):
  until=time.monotonic()+timeout

@@ -56,8 +56,6 @@ def toggle():
 def shot(n):pass # No video or repeated captures.
 def tap(k):
  key(k,True);time.sleep(1.2 if bits==32 else .4);key(k,False);time.sleep(.3)
-def panel():
- key(0x10,True);toggle();key(0x10,False)
 
 try:
  wait('Script>>SLEEP:8000');wins=[]
@@ -88,5 +86,5 @@ try:
   assert states[0]['highAlpha']=='0' and states[-1]['highAlpha']=='0'
  result=dict(passed=True,native_windows=True,bits=bits,exe_sha256=info['exe_sha256'],model_sha256=MODEL,cockpit_sha256=COCKPIT,states=states,scope='Actual full-stick limiter approach and release; x64 exact AOA telemetry, x86 keyboard activation and restoration. Manual roll correction/release followed by held pitch in show mode and release; manual rudder neutral; no rescue/level autopilot. ',**pe(exe.read_bytes(),bits));(out/'results.json').write_text(json.dumps(result,indent=2))
 finally:
- for k in [0x27,0x28,0x11,0x10,0x4C,0x76,0x77,0x78]:key(k,False)
+ for k in [0x27,0x28,0x59]:key(k,False)
  game.terminate();game.wait(timeout=20);h.close()
