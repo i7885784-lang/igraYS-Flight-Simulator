@@ -13,6 +13,6 @@ with zipfile.ZipFile('/tmp/FreeFlight_Sources.zip','w',zipfile.ZIP_DEFLATED) as 
     for folder in ('su30sm-nozzle-vector','su30sm-high-alpha','su30sm-control-base','free-flight'):
         for f in (Path('changes')/folder).rglob('*'):
             if f.is_file() and '__pycache__' not in f.parts:out.write(f)
-    for n in ['flight-effects','free-flight-01']:out.write('.github/workflows/'+n+'.yml')
+    for n in ['flight-effects','free-flight-01','free-flight-source','free-flight-photos','free-flight-modes']:out.write('.github/workflows/'+n+'.yml')
     out.writestr('BUILD.txt','From the archive root run python changes/su30sm-high-alpha/build_candidate.py 64 or 32 on Ubuntu. Dependencies and pinned runtime packaging are in .github/workflows/flight-effects.yml and free-flight-01.yml. The engine/ tree already includes patches.\n')
 with zipfile.ZipFile('/tmp/FreeFlight_Sources.zip') as z:assert z.testzip() is None
