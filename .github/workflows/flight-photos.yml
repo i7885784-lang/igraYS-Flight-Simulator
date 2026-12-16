@@ -1,0 +1,29 @@
+name: Su30SM external views
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/flight-photos.yml, changes/su30sm-control-base/photos.py]
+permissions:
+  contents: read
+jobs:
+  photos:
+    runs-on: windows-2022
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/su30sm-high-alpha
+            changes/su30sm-nozzle-vector
+            changes/su30sm-control-base
+            dist/su30sm-nozzle-vector
+      - run: pip install Pillow
+      - run: gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: python changes/su30sm-control-base/photos.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photos
+          path: shots/*.png
