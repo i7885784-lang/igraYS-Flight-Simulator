@@ -30,16 +30,16 @@ inline bool trails(double g,double q,double mach)
 namespace FlightEffects
 {
 // Fictional game tuning. Multipliers act on angular acceleration, not frame rate.
-struct Feel { const char *name; double pitch,roll,yaw,range,fade; };
+struct Feel { const char *name; double pitch,roll,yaw,range,fade,showAngle; };
 inline const Feel *profile(const char *id)
 {
     static const Feel presets[]={
-        {"SU-27_FLANKER", .93,1.00,.91,1.04,.26},
-        {"MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30},
-        {"SU-30SM_CUSTOM",.98,.97,.94,1.10,.18},
-        {"SU-34_FULLBACK",.74,.72,.76,.93,.32},
-        {"SU-47_BERKUT",1.05,1.14,.90,1.13,.12},
-        {"SU-57_FELON",1.16,1.19,1.17,1.16,.15}
+        {"SU-27_FLANKER", .93,1.00,.91,1.04,.26,64},
+        {"MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30,40},
+        {"SU-30SM_CUSTOM",.98,.97,.94,1.10,.18,90},
+        {"SU-34_FULLBACK",.74,.72,.76,.93,.32,27},
+        {"SU-47_BERKUT",1.05,1.14,.90,1.13,.12,52},
+        {"SU-57_FELON",1.16,1.19,1.17,1.16,.15,98}
     };
     for(const auto &p:presets) if(!std::strcmp(id,p.name)) return &p;
     return nullptr;

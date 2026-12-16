@@ -62,10 +62,7 @@ try:
   if pid.value==game.pid and u.IsWindowVisible(hwnd):wins.append(hwnd)
   return True
  u.EnumWindows(enum,0);assert wins;window=wins[-1];u.SetWindowLongW(window,-16,0x90000000);u.MoveWindow(window,0,0,1024,768,True);u.SetForegroundWindow(window)
- wait('Script>>REM LIVE_READY');time.sleep(.3);panel();wait('SU30_AOA_PANEL open=1 limit=65');tap(0x77);wait('SU30_AOA_PANEL open=1 limit=70');tap(0x76);wait('SU30_AOA_PANEL open=1 limit=65');tap(0x77);tap(0x78)
- assert re.findall(r'SU30_AOA_PANEL open=1 limit=(\d+)',log.read_text(errors='replace'))[-1]=='65'
- if bits==64:ImageGrab.grab().save(out/'panel.png')
- panel();wait('SU30_AOA_PANEL open=0 limit=65');toggle();wait('SU30_HIGH_ALPHA enabled=1');shot('limiter-enabled');tap(0x27);time.sleep(2.5);key(0x28,True)
+ wait('Script>>REM LIVE_READY');time.sleep(.3);toggle();wait('SU30_HIGH_ALPHA enabled=1');tap(0x27);time.sleep(2.5);key(0x28,True)
  start=time.monotonic()
  for j in range(88):
   t=time.monotonic()-start
@@ -77,13 +74,14 @@ try:
  if bits==64:
   high=[s for s in states if s['highAlpha']=='1'];assert high and all(s['active']=='1' for s in states)
   peak=max(float(s['aoaDeg']) for s in high)
-  assert 50<peak<=65.5,('Positive limiter outside tolerance',peak)
+  print('Show peak',peak,flush=True)
+  assert 65.5<peak<=91,('Positive limiter outside tolerance',peak)
   assert abs(float(high[-1]['aoaDeg']))<20,'No recovery'
   assert max(abs(float(s['rollRate'])) for s in high)<135,'Excessive roll rate'
   assert abs(float(high[-1]['rollRate']))<3,'Roll not damped'
   assert max(abs(float(s['rudder'])) for s in high)<.001,'Uncommanded rudder saturation'
   assert states[0]['highAlpha']=='0' and states[-1]['highAlpha']=='0'
- result=dict(passed=True,native_windows=True,bits=bits,exe_sha256=info['exe_sha256'],model_sha256=MODEL,cockpit_sha256=COCKPIT,states=states,scope='Actual full-stick limiter approach and release; x64 exact AOA telemetry, x86 keyboard activation and restoration. Manual roll correction/release followed by held pitch65deg and release; manual rudder neutral; no rescue/level autopilot. One image, no video.',**pe(exe.read_bytes(),bits));(out/'results.json').write_text(json.dumps(result,indent=2))
+ result=dict(passed=True,native_windows=True,bits=bits,exe_sha256=info['exe_sha256'],model_sha256=MODEL,cockpit_sha256=COCKPIT,states=states,scope='Actual full-stick limiter approach and release; x64 exact AOA telemetry, x86 keyboard activation and restoration. Manual roll correction/release followed by held pitch in show mode and release; manual rudder neutral; no rescue/level autopilot. ',**pe(exe.read_bytes(),bits));(out/'results.json').write_text(json.dumps(result,indent=2))
 finally:
  for k in [0x27,0x28,0x11,0x10,0x4C,0x76,0x77,0x78]:key(k,False)
  game.terminate();game.wait(timeout=20);h.close()

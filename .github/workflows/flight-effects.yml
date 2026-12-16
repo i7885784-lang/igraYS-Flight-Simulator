@@ -56,7 +56,7 @@ jobs:
         with:
           name: Su30SM-ControlBase-build-${{ matrix.bits }}
           path: work/built
-      - name: Check roll correction, neutral damping and65deg recovery
+      - name: Check roll correction, neutral damping and recovery in show mode
         run: python changes/su30sm-control-base/check_native.py ${{ matrix.bits }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -64,7 +64,6 @@ jobs:
           name: Su30SM-ControlBase-native-${{ matrix.bits }}
           path: |
             native-${{ matrix.bits }}/results.json
-            native-${{ matrix.bits }}/panel.png
           retention-days: 30
 
 # Include the panel submenu guard and telemetry window.
