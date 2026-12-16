@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 24
     env:
-      TAG: free-flight-02
+      TAG: free-flight-03
     steps:
       - uses: actions/checkout@v4
         with:
