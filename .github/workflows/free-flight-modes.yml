@@ -1,0 +1,50 @@
+name: Check Su30SM game modes in final ZIP
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/free-flight-modes.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  modes:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {bits: 32, arch: x86}
+          - {bits: 64, arch: x64}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/su30sm-control-base
+            changes/su30sm-high-alpha
+            changes/su30sm-nozzle-vector
+            dist/su30sm-nozzle-vector
+          persist-credentials: false
+      - run: pip install Pillow
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49839166988 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D work/built
+          gh release download free-flight-01 -p FreeFlight_${{ matrix.arch }}.zip
+      - shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile,sys,runpy
+          sys.path.insert(0,'changes/su30sm-high-alpha')
+          import build_candidate as build
+          archive=next(Path.cwd().glob('FreeFlight_*.zip'))
+          bits='${{ matrix.bits }}'
+          name='ysflight'+bits+'_gl1.exe'
+          with zipfile.ZipFile(archive) as z:
+              assert z.read('runtime/'+name)==(Path('work/built')/name).read_bytes()
+          build.baseline=lambda _:archive
+          sys.argv=['check_native.py',bits]
+          runpy.run_path('changes/su30sm-control-base/check_native.py',run_name='__main__')
+          PY
