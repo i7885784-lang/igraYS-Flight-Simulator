@@ -30,8 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in {1..30}; do gh run download 49844435494 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D work/built && break; sleep 15; done
-          for i in {1..30}; do gh release download free-flight-03 -p FreeFlight_${{ matrix.arch }}.zip && break; sleep 15; done
+          for i in {1..30}; do gh run download 49846300356 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D work/built && break; sleep 15; done
+          for i in {1..30}; do gh release download free-flight-04 -p FreeFlight_${{ matrix.arch }}.zip && break; sleep 15; done
       - shell: bash
         run: |
           python - <<'PY'
