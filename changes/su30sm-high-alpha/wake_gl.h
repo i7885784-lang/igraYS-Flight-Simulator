@@ -75,13 +75,16 @@ static void surface(const Wing &w,const Frame &f,const Levels &l,double t,int si
   auto point=[&](int i,int j){
    const double u=i/16.,v=j/12.;
    const double phase=8*u+side*1.7+layer*2.4;
-   const double curl=sin(11*v-t*13+phase);
+   const double curl=sin(10*v-t*9+phase);
    const double depth=sin(3.141593*v);
-   const double edge=fade(u*6)*fade((1-u)*7)*fade(v*7)*fade((1-v)*2.1);
-   const double a=l.sheet*edge*(.34+.09*curl+.065*sin(29*u+v*5-t*5));
-   const double x=mix(w.root,w.tip,u)+v*.18*(w.front>w.tipFront?1:-1);
-   const double y=mix(w.rootY,w.tipY,u)+liftSide*(.08+depth*(.18+layer*.22+l.sheet*.22+.05*curl)+v*v*.32);
-   const double z=mix(mix(w.front,w.tipFront,u),mix(w.back,w.tipBack,u)-1.4,v);
+   const double edge=fade(u*7)*fade((1-u)*7)*fade(v*5)*fade((1-v)*2.65);
+   const double stream=sin(40*u+v*3+curl*.7-t*1.5);
+   const double a=l.sheet*edge*(.425+.055*curl+.08*stream);
+   const double x=mix(w.root,w.tip,u)+v*.16*(w.front>w.tipFront?1:-1);
+   const double height=.12+depth*(.19+layer*.26+l.sheet*.29+.05*curl)+v*v*.68;
+   const double y=mix(w.rootY,w.tipY,u)+liftSide*height;
+   const double runoff=(1.1+2.35*l.sheet+.38*stream)*(.45+.55*sin(3.14159*u));
+   const double z=mix(mix(w.front,w.tipFront,u),mix(w.back,w.tipBack,u)-runoff,v);
    vertex(f.at(side*x,y,z),a);
   };
   glBegin(GL_TRIANGLE_STRIP);
@@ -99,22 +102,23 @@ static void rootVortex(const Wing &w,const Frame &f,double level,double t,int si
   for(int i=0;i<30;i++){
    double u=i/29.,phase=19*u-16*t+strand*3.14159;
    double r=(.04+.22*u)*level;
-   p[i]=f.at(side*(w.lexX+u*1.75+r*cos(phase)),w.rootY+liftSide*(.19+u*1.14+r*sin(phase)),w.lexZ-u*13);
-   width[i]=.065+.58*u;alpha[i]=level*fade(10*u)*fade((1-u)*1.45)*(strand?.31:.64);
+   p[i]=f.at(side*(w.lexX+u*1.75+r*cos(phase)),w.rootY+liftSide*(.29+u*1.42+r*sin(phase)),w.lexZ-u*13);
+   width[i]=.09+.68*u;alpha[i]=level*fade(10*u)*fade((1-u)*1.45)*(strand?.31:.64);
   }
   ribbon(p,width,alpha,30,eye);
  }
 }
 static void collar(const Frame &f,const Wing &w,double a,double t){
  // Soft-edged, hollow expanding condensation shell. Not the acoustic shock.
- for(int i=0;i<10;i++){
+ for(int layer=-1;layer<=1;layer++)for(int i=0;i<10;i++){
   glBegin(GL_TRIANGLE_STRIP);
   for(int j=0;j<=36;j++){
    const double angle=j*6.283185307/36;
-   const double c=cos(angle),s=sin(angle),pulse=sin(5*angle+6*t)*.04;
+   const double c=cos(angle),s=sin(angle),pulse=sin(5*angle+4*t)*.042+sin(9*angle-3*t)*.016;
    for(int k=0;k<2;k++){
     const double u=(i+k)*.1,r=(1.03+u*w.tip*1.17)*(1+pulse)*(.72+.28*a);
-    vertex(f.at(r*c,r*s,2.2-u*8.6+pulse*5),a*fade(4*u)*fade((1-u)*3)*(.38+pulse));
+    const double z=2.2-u*8.6+pulse*5+layer*(.65+u*1.4);
+    vertex(f.at(r*c,r*s,z),a*fade(4*u)*fade((1-u)*3)*(layer==0?.17:.108)*(1+pulse));
    }
   }
   glEnd();
@@ -188,6 +192,18 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
   if(distance<900){
    surface(*w,f,l,now,side,liftSide);
    if(l.lex>.01)rootVortex(*w,f,l.lex,now,side,eye,liftSide);
+  }
+  // Narrow plume over the outer chord connecting sheet and tip vortex.
+  if(l.tip>.008 && distance<900){
+   V lip[12];double widths[12],opacity[12];
+   for(int i=0;i<12;i++){
+    const double u=i/11.;
+    lip[i]=f.at(side*(w->tip-(1-u)*.31),w->tipY+liftSide*.18*sin(u*3.14159),
+                mix(w->tipFront,w->tipBack,u));
+    widths[i]=.06+l.tip*(.17+.28*sin(3.14159*u));
+    opacity[i]=l.tip*fade(u)*.86;
+   }
+   ribbon(lip,widths,opacity,12,eye);
   }
   V path[50];double width[50],alpha[50];int n=0;
   for(int j=-1;j<s.count;j++){
