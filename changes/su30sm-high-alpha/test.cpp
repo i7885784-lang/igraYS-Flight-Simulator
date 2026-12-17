@@ -4,14 +4,18 @@
 #include <cassert>
 #include <iostream>
 using namespace Su30HighAlpha;
-double exercise(double speed,double dt,bool release,double flowRate=0,double limit=PositiveLimit){
+double exercise(double speed,double dt,bool release,double flowRate=0,double limit=PositiveLimit,double fuel=7600){
+ const auto &jet=*FlightEffects::profile("SU-30SM_CUSTOM");
+ const auto inertia=FlightEffects::balance(jet.layout,18400,9400,fuel,0);
  Su30Nozzles::State nozzles;double alpha=0,rate=0,peak=0;
  for(int i=0;i<int(18/dt);++i){
   const double stick=release&&i*dt>10?0:1;
   nozzles.update(dt,.9,false,true,speed,alpha,nozzlePitch(speed,alpha,rate-flowRate,stick,limit),0,0,rate,0,0);
   const auto m=nozzles.moment(200000);
-  const double torque=-m[0]/(26000*(.26*21.94)*(.26*21.94));
-  rate+=(acceleration(speed,alpha,rate,stick,0,rate-flowRate,limit)+torque)*dt;
+  double pitch=acceleration(speed,alpha,rate,stick,0,rate-flowRate,limit),roll=0,yaw=0;
+  FlightEffects::response(jet,18400,9400,fuel,0,speed/340,(alpha-21*Pi/180)/(Pi/12),
+                          alpha,8,true,pitch,roll,yaw);
+  rate+=(pitch-m[0]/inertia.pitch)*dt;
   alpha+=(rate-flowRate)*dt;peak=std::max(peak,alpha);
  }
  assert(peak>limit-10*Pi/180 && peak<=limit+.5*Pi/180);
@@ -19,7 +23,10 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(double fuel:{0.,4700.,9400.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
  assert(!FlightEffects::profile("OTHER"));
+ const double masses[][2]={{14000,8000},{8000,5000},{18400,9400},{22500,12100},{19500,9000},{18500,10300}};
+ int index=0;
  for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
   auto p=FlightEffects::profile(id);
   assert(p && p->showAngle>0);
@@ -35,14 +42,41 @@ int main(){
   }
   exercise(166.67,.02,true,0,p->showAngle*Pi/180);
   assert(p && FlightEffects::envelope(*p,.5)>FlightEffects::envelope(*p,1.8));
-  double x=1,y=1,z=1,a=1,b=1,c=1;
-  FlightEffects::response(*p,0,.4,0,x,y,z);
-  FlightEffects::response(*p,1,.4,0,a,b,c);
-  assert(x>a && y>b && z>c);
+  const double dry=masses[index][0],cap=masses[index++][1];
+  const auto &g=p->layout;
+  auto empty=FlightEffects::balance(g,dry,cap,0,0);
+  auto full=FlightEffects::balance(g,dry,cap,cap,0);
+  assert(std::abs(empty.cg-g.dryCG)<1e-10 && full.cg>empty.cg);
+  assert(std::abs(empty.pitch-dry*(g.dryY*g.dryY+g.dryZ*g.dryZ))<1e-6);
+  std::cout<<id<<" CG %MAC "<<empty.cg*100<<" -> "<<full.cg*100<<"\n";
+  auto prev=empty;
+  for(int i=1;i<=100;i++){
+   auto now=FlightEffects::balance(g,dry,cap,cap*i/100.,0);
+   assert(now.cg>=prev.cg && now.cg-prev.cg<.003);
+   assert(now.pitch>prev.pitch && now.roll>prev.roll && now.yaw>prev.yaw);
+   prev=now;
+  }
+  auto loaded=FlightEffects::balance(g,dry,cap,cap,1000);
+  assert(loaded.roll>full.roll && loaded.pitch>full.pitch && loaded.yaw>full.yaw);
+  for(bool show:{false,true}){
+   double x=1,y=1,z=1,a=1,b=1,c=1;
+   FlightEffects::response(*p,dry,cap,0,0,.4,0,0,8,show,x,y,z);
+   FlightEffects::response(*p,dry,cap,cap,0,.4,0,0,8,show,a,b,c);
+   assert(x>a && y>b && z>c);
+   double prevPitch=1;
+   for(int i=75;i<=135;i++){
+    double pitch=0,roll=0,yaw=0;
+    FlightEffects::response(*p,dry,cap,cap,0,i*.01,0,.1,8,show,pitch,roll,yaw);
+    assert(pitch<=prevPitch+1e-9 && (i==75 || prevPitch-pitch<.01));
+    assert(!roll && !yaw);
+    prevPitch=pitch;
+   }
+   assert(prevPitch<0);
+  }
   for(int m=0;m<=250;m++){
    double pitch=1,roll=1,yaw=1;
-   FlightEffects::response(*p,.5,m*.01,1,pitch,roll,yaw);
-   assert(pitch>0 && roll>0 && yaw>0 && roll<y);
+   FlightEffects::response(*p,dry,cap,.5*cap,0,m*.01,1,0,8,false,pitch,roll,yaw);
+   assert(pitch>0 && roll>0 && yaw>0 && roll<p->roll);
   }
  }
  assert(!FlightEffects::trails(1,50000,1));

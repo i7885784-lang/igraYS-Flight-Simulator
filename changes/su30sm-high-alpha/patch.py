@@ -111,15 +111,29 @@ patch(cpp,anchor,'''double demand=inputAOA;
             }
             staDVPitch=(demand-staAOA)*kPitch-staVPitch*bPitch;''')
 anchor='\t}\n\telse if(staState==FSDEADSPIN)'
-patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE && !su30HighAlphaMode)
+patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE)
         {
             if(const auto *feel=FlightEffects::profile(GetIdentifier()))
             {
-                const double fuel=chMaxFuelLoad>0 ? staFuelLoad/chMaxFuelLoad : 0;
                 const double stall=YsGreater(staAOA-chMaxAOA,chMinAOA-staAOA);
-                FlightEffects::response(*feel,fuel,staV/FsGetMachOne(staPosition.y()+staBaseElevation),
-                    stall/(YsPi/12),staDVPitch,staDVRoll,staDVYaw);
+                FlightEffects::response(*feel,chCleanWeight,chMaxFuelLoad,staFuelLoad,GetPayloadWeight(),
+                    staV/FsGetMachOne(staPosition.y()+staBaseElevation),stall/(YsPi/12),
+                    staAOA,kPitch,su30HighAlphaMode,staDVPitch,staDVRoll,staDVYaw);
             }
+        }
+'''+anchor)
+# Apply the nozzle torque after the response scaling, exactly once.
+text=(root/cpp).read_text()
+start=text.index('        // Only the incremental nozzle moment;')
+end=text.index('\n        }',start)+10
+block=text[start:end]
+patch(cpp,block,'')
+anchor='\t}\n\telse if(staState==FSDEADSPIN)'
+patch(cpp,anchor,block[:block.index('            const double mass=')]+'''            const auto &layout=FlightEffects::profile(GetIdentifier())->layout;
+            const auto inertia=FlightEffects::balance(layout,chCleanWeight,chMaxFuelLoad,staFuelLoad,GetPayloadWeight());
+            staDVPitch-=m[0]/inertia.pitch;
+            staDVYaw-=m[1]/inertia.yaw;
+            staDVRoll+=m[2]/inertia.roll;
         }
 '''+anchor)
 
