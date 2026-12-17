@@ -162,10 +162,10 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
  if(l.cone>.006){
   // Sample a hollow volume in staggered rings. Vary thickness and radius
   // continuously so even a grazing view has a feathered leading edge.
-  const int rings=distance<220?12:7;
+  const int rings=distance<220?9:6;
   for(int j=0;j<rings;j++){
    const double u=(j+.5)/rings;
-   const int count=(int)((15+33*u)*(rings/12.));
+   const int count=(int)((14+27*u)*(rings/9.));
    const double r=(.95+u*w.tip*1.12)*(.82+.18*l.cone);
    for(int i=0;i<count;i++){
     const int seed=71*j+i;
@@ -173,8 +173,8 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
     const double pulse=.25*sin(4*a+t*3.1)+.14*sin(9*a-t*4.6+u*5);
     const double radius=r+.45*(hash(seed+70)-.5)+pulse*u;
     const double z=2.9-8.5*u-1.6*u*u+pulse+.92*(hash(seed+461)-.5);
-    const double size=(1.15+1.38*u)*(.9+.28*hash(seed+901))*(12./rings);
-    const double density=l.cone*fade(u*4)*fade((1-u)*2.65)*(.13+.052*hash(seed+109));
+    const double size=(1.02+1.32*u)*(.9+.28*hash(seed+901))*(9./rings);
+    const double density=l.cone*fade(u*4)*fade((1-u)*2.65)*(.245+.065*hash(seed+109));
     c.puff(f.at(radius*cos(a),radius*sin(a),z),size,size*.94,a+u+t*.23,density);
    }
   }
