@@ -78,12 +78,12 @@ static void surface(const Wing &w,const Frame &f,const Levels &l,double t,int si
    const double curl=sin(10*v-t*9+phase);
    const double depth=sin(3.141593*v);
    const double edge=fade(u*7)*fade((1-u)*7)*fade(v*5)*fade((1-v)*2.65);
-   const double stream=sin(40*u+v*3+curl*.7-t*1.5);
-   const double a=l.sheet*edge*(.425+.055*curl+.08*stream);
+   const double stream=sin(18*u+v*3+curl*.7-t*1.5);
+   const double a=l.sheet*edge*(.215+.025*curl+.022*stream);
    const double x=mix(w.root,w.tip,u)+v*.16*(w.front>w.tipFront?1:-1);
    const double height=.12+depth*(.19+layer*.26+l.sheet*.29+.05*curl)+v*v*.68;
    const double y=mix(w.rootY,w.tipY,u)+liftSide*height;
-   const double runoff=(1.1+2.35*l.sheet+.38*stream)*(.45+.55*sin(3.14159*u));
+   const double runoff=(1.1+1.65*l.sheet+.15*stream)*(.45+.55*sin(3.14159*u));
    const double z=mix(mix(w.front,w.tipFront,u),mix(w.back,w.tipBack,u)-runoff,v);
    vertex(f.at(side*x,y,z),a);
   };
@@ -103,26 +103,105 @@ static void rootVortex(const Wing &w,const Frame &f,double level,double t,int si
    double u=i/29.,phase=19*u-16*t+strand*3.14159;
    double r=(.04+.22*u)*level;
    p[i]=f.at(side*(w.lexX+u*1.75+r*cos(phase)),w.rootY+liftSide*(.29+u*1.42+r*sin(phase)),w.lexZ-u*13);
-   width[i]=.09+.68*u;alpha[i]=level*fade(10*u)*fade((1-u)*1.45)*(strand?.31:.64);
+   width[i]=.105+.78*u;alpha[i]=level*fade(10*u)*fade((1-u)*1.45)*(strand?.31:.64);
   }
   ribbon(p,width,alpha,30,eye);
  }
 }
-static void collar(const Frame &f,const Wing &w,double a,double t){
- // Soft-edged, hollow expanding condensation shell. Not the acoustic shock.
- for(int layer=-1;layer<=1;layer++)for(int i=0;i<10;i++){
-  glBegin(GL_TRIANGLE_STRIP);
-  for(int j=0;j<=36;j++){
-   const double angle=j*6.283185307/36;
-   const double c=cos(angle),s=sin(angle),pulse=sin(5*angle+4*t)*.042+sin(9*angle-3*t)*.016;
-   for(int k=0;k<2;k++){
-    const double u=(i+k)*.1,r=(1.03+u*w.tip*1.17)*(1+pulse)*(.72+.28*a);
-    const double z=2.2-u*8.6+pulse*5+layer*(.65+u*1.4);
-    vertex(f.at(r*c,r*s,z),a*fade(4*u)*fade((1-u)*3)*(layer==0?.17:.108)*(1+pulse));
+// One shared 128x128 opacity texture. Generate once per GL context, with
+// zero opacity on the border so overlapping puffs have no visible seams.
+static double hash(unsigned n){
+ n^=n>>16;n*=0x7feb352du;n^=n>>15;n*=0x846ca68bu;n^=n>>16;
+ return (n&65535u)/65535.;
+}
+static double noise(double x,double y){
+ const unsigned i=unsigned(x),j=unsigned(y),n=i+j*257;
+ return mix(mix(hash(n),hash(n+1),fade(x-i)),
+            mix(hash(n+257),hash(n+258),fade(x-i)),fade(y-j));
+}
+static GLuint mistTexture(){
+ static GLuint tex=0;
+ if(tex && glIsTexture(tex))return tex;
+ glGenTextures(1,&tex);
+ if(!tex)return 0;
+ glBindTexture(GL_TEXTURE_2D,tex);
+ unsigned char pixels[128*128];
+ for(int y=0;y<128;y++)for(int x=0;x<128;x++){
+  double u=(x+.5)/128.,v=(y+.5)/128.;
+  double r=4*((u-.5)*(u-.5)+(v-.5)*(v-.5));
+  double clouds=.46*noise(6*u,6*v)+.29*noise(15*u,15*v)+.17*noise(32*u,32*v)+.08*noise(64*u,64*v);
+  pixels[y*128+x]=(unsigned char)(255*sat((.34+1.26*clouds)*fade(1-r)*exp(-1.65*r)));
+ }
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,128,128,0,GL_ALPHA,GL_UNSIGNED_BYTE,pixels);
+ return tex;
+}
+struct Cloud {
+ V right,up;
+ void puff(const V &p,double w,double h,double phase,double opacity)const{
+  if(opacity<.003)return;
+  const double c=cos(phase),s=sin(phase);
+  V x=(right*c+up*s)*w,y=(up*c-right*s)*h;
+  glTexCoord2d(0,0);vertex(p-x-y,opacity);
+  glTexCoord2d(1,0);vertex(p+x-y,opacity);
+  glTexCoord2d(1,1);vertex(p+x+y,opacity);
+  glTexCoord2d(0,1);vertex(p-x+y,opacity);
+ }
+};
+static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
+                 double distance,double t,double liftSide,double speed){
+ if(l.cone<.006 && l.sheet<.006 && l.lex<.006)return;
+ const V view=unit(eye-f.p);
+ const V right=unit((fabs(view*f.y)<.94?f.y:f.z)^view);
+ const Cloud c={right,unit(view^right)};
+ GLuint tex=mistTexture();if(!tex)return;
+ glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex);
+ glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+ glBegin(GL_QUADS);
+ if(l.cone>.006){
+  // Sample a hollow volume in staggered rings. Vary thickness and radius
+  // continuously so even a grazing view has a feathered leading edge.
+  const int rings=distance<220?12:7;
+  for(int j=0;j<rings;j++){
+   const double u=(j+.5)/rings;
+   const int count=(int)((15+33*u)*(rings/12.));
+   const double r=(.95+u*w.tip*1.12)*(.82+.18*l.cone);
+   for(int i=0;i<count;i++){
+    const int seed=71*j+i;
+    const double a=(i+j*.382+hash(seed)*.23)*6.2831853/count;
+    const double pulse=.25*sin(4*a+t*3.1)+.14*sin(9*a-t*4.6+u*5);
+    const double radius=r+.45*(hash(seed+70)-.5)+pulse*u;
+    const double z=2.9-8.5*u-1.6*u*u+pulse+.92*(hash(seed+461)-.5);
+    const double size=(1.15+1.38*u)*(.9+.28*hash(seed+901))*(12./rings);
+    const double density=l.cone*fade(u*4)*fade((1-u)*2.65)*(.13+.052*hash(seed+109));
+    c.puff(f.at(radius*cos(a),radius*sin(a),z),size,size*.94,a+u+t*.23,density);
    }
   }
-  glEnd();
  }
+ if(distance<670 && l.sheet>.006){
+  const int lanes=distance<180?19:10;
+  for(int side:{-1,1})for(int i=0;i<lanes;i++){
+   const double u=(i+.28+.43*hash(i+10))/lanes;
+   const double phase=hash(i+85+side)*6.2831853;
+   const double front=mix(w.front,w.tipFront,u),rear=mix(w.back,w.tipBack,u);
+   const double span=fade(7*u)*fade((1-u)*6);
+   // Advect along each local chord, then expand and dissolve behind the wing.
+   for(int j=0;j<10;j++){
+    const double clock=(j+hash(i+27))*.1+t*(.63+.32*hash(i+6)+.28*sat(speed/300));
+    const double v=clock-floor(clock);
+    const double eddy=sin(6*v+phase+t*1.8);
+    const double x=mix(w.root,w.tip,u)+v*(.14*eddy+(w.tipFront<w.front?.26:-.26));
+    const double height=.12+.42*sin(v*3.14159)+v*v*(.75+.42*eddy);
+    const double z=mix(front,rear-1.4-l.sheet*(2.15+.88*eddy),v);
+    const double rad=(.47+.93*v)*(.81+.32*hash(17*i+j))*(lanes==10?1.32:1.);
+    const double amount=l.sheet*span*fade(v*5.2)*fade((1-v)*2.18);
+    c.puff(f.at(side*x,mix(w.rootY,w.tipY,u)+height*liftSide,z),
+           rad,rad*.81,phase+side*v*2.35,amount*(.22+.12*hash(i+43*j)));
+   }
+  }
+ }
+ glEnd();glDisable(GL_TEXTURE_2D);
 }
 static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool cabin,double fog){
  auto &p=a.Prop();const Wing *w=wing(p.GetIdentifier());
@@ -181,12 +260,12 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
   for(int j=0;j<s.count;j++)if(s.trail[(s.head+48-j)%48].strength>.005)active=true;
   if(!active)return true;
  }
- glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_LIGHTING_BIT);
+ glPushAttrib(GL_TEXTURE_BIT|GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_LIGHTING_BIT);
  glDisable(GL_LIGHTING);glDisable(GL_TEXTURE_2D);glDisable(GL_CULL_FACE);glDisable(GL_ALPHA_TEST);
  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
  glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glShadeModel(GL_SMOOTH);
  const double liftSide=2*fade((deg+6)/10)-1;
- if(l.cone>.008)collar(f,*w,l.cone,now);
+ mist(f,*w,l,eye,distance,now,liftSide,speed);
  for(int k=0;k<2;k++){
   const int side=k*2-1;
   if(distance<900){
@@ -212,12 +291,21 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
    if(age>1.12)break;
    if(j==0 && age<.0001)continue;
    path[n]=sample.tip[k]+wind*age+V(0,-age*.64,0);
-   width[n]=.06+.18*sample.strength+.82*age;
+   const double turn=sample.time*21+age*7;
+   const double drift=side*age*(.13+.47*age);
+   path[n]=path[n]+V(drift*cos(turn),age*.26*sin(turn*.76),drift*sin(turn));
+   width[n]=(.055+.16*sample.strength+.88*age)*(1+.12*age*cos(turn));
    alpha[n]=sample.strength*.93*fade(1-age/1.12)/(1+1.9*age);
    n++;
   }
   if(n>=2){
    alpha[n-1]=0;
+   ribbon(path,width,alpha,n,eye);
+   // Broader translucent outer swirl around the dense vortex core.
+   for(int j=0;j<n;j++){
+    width[j]*=2.8;
+    alpha[j]*=.29;
+   }
    ribbon(path,width,alpha,n,eye);
   }
  }
