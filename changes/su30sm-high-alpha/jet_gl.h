@@ -1,7 +1,8 @@
 // Included inside Wake after Frame and noise. The texture describes a
 // line-of-sight integral across one shock cell, repeated along the jet.
-static GLuint cellMap(){
- static GLuint name=0;
+static GLuint cellMap(bool veil){
+ static GLuint maps[2]={};
+ GLuint &name=maps[veil];
  if(name && glIsTexture(name))return name;
  glGenTextures(1,&name);
  glBindTexture(GL_TEXTURE_2D,name);
@@ -20,6 +21,15 @@ static GLuint cellMap(){
   }
   double a=sum/15,b=hot/14;
   auto dst=pixels+4*(y*128+x);
+  if(veil){
+   // Airglow attenuates background colour before the additive highlights.
+   // Preserve the soft rim on both light sky and saturated terrain.
+   dst[0]=255*sat(.89+.24*b);
+   dst[1]=255*sat(.29+.29*b+.04*cos(phase));
+   dst[2]=255*sat(.27+.6*v+.12*cos(phase));
+   dst[3]=255*sat(1.48*a+.48*b)*fade((1-v)*5);
+   continue;
+  }
   dst[0]=255*sat(a+b);dst[1]=255*sat(.44*a+.84*b);
   dst[2]=255*sat(.59*a+.35*b);dst[3]=255*fade((1-v)*5);
  }
@@ -75,9 +85,9 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
      double a=k*6.283185307/count;
      V spoke=right*cos(a)+up*sin(a);
      for(int q=ring;q<=ring+1;q++){
-      const double radii[]={0,.33,.51,.73,.92,1.04},light[]={.5,.87,.61,1,.6,0};
+      const double radii[]={0,.33,.51,.73,.92,1.04},light[]={.23,.86,.46,1,.52,0};
       double pulse=light[q]*(.9+.10*cos((n==3?10:12)*a)+.045*sin(5*a+18*t));
-      glColor4d(1,.31+.36*pulse,.09+b.cool*.54,glow*pulse);
+      glColor4d(1,.31+.36*pulse,.08+b.cool*.35,glow*pulse);
       point(base+spoke*(radius*radii[q])-axis*(radius*(1-radii[q])*.43));
      }
     }
@@ -93,20 +103,23 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   // A soft violet envelope and a nested peach core. Keep the shock
   // pattern almost fixed while irregular edges convect downstream.
   glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
-  glBindTexture(GL_TEXTURE_2D,cellMap());
+
   int steps=distance<140?56:24;
-  for(int layer=0;layer<2;layer++){
+  for(int layer=-1;layer<2;layer++){
+   glBindTexture(GL_TEXTURE_2D,cellMap(layer<0));
+   glBlendFunc(GL_SRC_ALPHA,layer<0?GL_ONE_MINUS_SRC_ALPHA:GL_ONE);
    glBegin(GL_QUAD_STRIP);
    for(int k=0;k<=steps;k++){
     double u=double(k)/steps,x=len*u,phase=x/spacing;
     double wave=sin(49*u-36*t)+.46*sin(87*u-49*t);
-    double r=radius*(layer?.79:1.55)*(1+b.spread*u+.06*cos(6.2831853*phase)+.075*u*wave);
-    V center=base+axis*x+width*(radius*u*u*.14*wave)+cross*(radius*u*u*.095*sin(52*u-23*t));
+    double r=radius*(layer==1?.84:1.37)*(1+b.spread*u+.06*cos(6.2831853*phase)+.045*u*wave);
+    V center=base+axis*x+width*(radius*u*u*.095*wave)+cross*(radius*u*u*.095*sin(52*u-23*t));
     double alpha=brightness*j.contrast*(.33+.67*side)*(1-fade((u-.04)/.96));
     alpha*=1+.09*wave+.05*cos(25*t-31*u);
-    if(layer)glColor4d(1,.93,.33+.38*b.cool,alpha*.88);
-    else glColor4d(1-.48*b.cool,.72, .52+.48*b.cool,alpha*.83);
-    double tex=phase+.04*u*wave+(layer?.035:0);
+    if(layer<0)glColor4d(1,.94,.55+.45*b.cool,alpha*.86);
+    else if(layer==1)glColor4d(1,.93,.33+.38*b.cool,alpha*.68);
+    else glColor4d(1-.48*b.cool,.72, .52+.48*b.cool,alpha*.53);
+    double tex=phase+.04*u*wave+(layer==1?.035:0);
     glTexCoord2d(tex,0);point(center-width*r);
     glTexCoord2d(tex,1);point(center+width*r);
    }
@@ -116,7 +129,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   if(facing>0){
    glBindTexture(GL_TEXTURE_2D,mistTexture());
    V h=unit(view^width);
-   glColor4d(1,.36,.25+b.cool*.64,brightness*.67*fade(facing*2));
+   glColor4d(1,.36,.25+b.cool*.64,brightness*.42*fade(facing*2));
    glBegin(GL_QUADS);
    for(int k=0;k<4;k++){
     int u=(k==1||k==2),v=k>=2;glTexCoord2d(u,v);
