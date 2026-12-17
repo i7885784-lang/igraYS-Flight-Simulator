@@ -1,3 +1,4 @@
+#include "wake.h"
 #include "flight_effects.h"
 #include "su30_high_alpha.h"
 #include "../su30sm-nozzle-vector/su30_nozzles.h"
@@ -23,12 +24,20 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ assert(Wake::wing("OTHER")==nullptr);
+ assert(Wake::intensity(2,1,.6,170,500,.8).tip==0);
+ assert(Wake::intensity(16,6,.7,180,500,.8).sheet>.8);
+ assert(Wake::intensity(16,6,.7,180,500,.1).sheet==0);
+ assert(Wake::intensity(2,1,1,340,500,.8).cone>.95);
+ assert(Wake::intensity(2,1,1.3,430,500,.8).cone==0);
+ assert(Wake::wave(2,165,100)<0 && Wake::wave(2,180,100)>0);
  for(double fuel:{0.,4820.,9640.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
  assert(!FlightEffects::profile("OTHER"));
  const double masses[][2]={{16380,9400},{10900,3500},{18800,9640},{22500,12100},{19500,12000},{18500,11100}};
  int index=0;
  for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
   auto p=FlightEffects::profile(id);
+  assert(Wake::wing(id) && Wake::wing(id)->tip>Wake::wing(id)->root);
   assert(p && p->showAngle>0);
   for(double dt:{.005,.016,.04,.08,.15,.25}){
    const double cap=p->showAngle*Pi/180;

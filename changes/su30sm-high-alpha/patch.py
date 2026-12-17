@@ -184,3 +184,29 @@ patch(sim,anchor,'''airplane->Prop().SetManualGameInput(airplane==GetPlayerAirpl
                 airplane->netType==FSNET_LOCAL && airplane->GetAutopilot()==nullptr);
             '''+anchor)
 patch(sim,'if(cfgPtr->autoCoordination==YSTRUE &&','''if(!airplane->Prop().HasManualGameInput() && cfgPtr->autoCoordination==YSTRUE &&''')
+# GL1 game vapour, rendered in world space before cockpit overlays.
+for hdr in ['wake.h','wake_gl.h']:
+ put('YSFLIGHT/src/core/'+hdr,(stage/hdr).read_text())
+patch('YSFLIGHT/src/core/fsapplyoption.cpp','FsSoundSetMasterSwitch(opt.sound);',
+      'extern bool ffWakeSound;ffWakeSound=(opt.sound==YSTRUE);FsSoundSetMasterSwitch(opt.sound);')
+patch('YSFLIGHT/src/core/fssimulation.h','void SimDrawAirplaneVaporSmoke(void) const;',
+      'void SimDrawAirplaneVaporSmoke(const ActualViewMode &view) const;')
+patch(sim,'SimDrawAirplaneVaporSmoke();','SimDrawAirplaneVaporSmoke(actualViewMode);')
+patch(sim,'void FsSimulation::SimDrawAirplaneVaporSmoke(void) const', '''bool ffWakeSound=true;
+#if defined(_WIN32) || defined(FF_WAKE_TEST)
+namespace Wake {static bool draw(const FsAirplane &,double,const YsVec3 &,const YsVec3 &,bool,double);}
+#endif
+void FsSimulation::SimDrawAirplaneVaporSmoke(const ActualViewMode &view) const''')
+anchor='seeker->DrawVapor(currentTime,0.9,4,cfgPtr->drawTransparentVapor);'
+patch(sim,anchor,'''
+#if defined(_WIN32) || defined(FF_WAKE_TEST)
+            if(!Wake::draw(*seeker,currentTime,view.viewPoint,weather->GetWind(),
+                 view.actualViewMode==FSCOCKPITVIEW && seeker==GetPlayerAirplane(),
+                 weather->GetFog()==YSTRUE ? 1-weather->GetFogVisibility()/30000.0 : 0))
+#endif
+                '''+anchor)
+put(sim,(root/sim).read_text()+'''
+#if defined(_WIN32) || defined(FF_WAKE_TEST)
+#include "wake_gl.h"
+#endif
+''')
