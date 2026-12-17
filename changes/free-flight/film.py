@@ -13,14 +13,14 @@ scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 heading,pitch,distance={
- 'turn':(144,39,30),'sweep':(126,46,31),'mach':(113,14,34)
+ 'turn':(141,61,30),'sweep':(126,55,31),'mach':(110,6,36)
 }[scene]
 scenario=(rt/(model+'_Play.yfs')).read_text()
 if scene=='mach':
- scenario=scenario.replace('180m/s','337m/s').replace('CTLTHROT 0.55','CTLTHROT 0.86')
+ scenario=scenario.replace('180m/s','352m/s').replace('CTLTHROT 0.55','CTLTHROT 0.86')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'FLIGHTCMD:LABVIEW {heading} {pitch} {distance} 0\nREM START_LIVE\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*100)
+script+=f'FLIGHTCMD:LABVIEW {heading} {pitch} {distance} 0\n'+('BTNFUNC:VIEWZOOM\n'*6)+'REM START_LIVE\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*100)
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(profile/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
 def key(k,down):u.keybd_event(k,0,0 if down else 2,0)

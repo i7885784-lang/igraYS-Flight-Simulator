@@ -24,7 +24,7 @@ jobs:
         run: |
           gh release download free-flight-06 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for i in {1..40}; do gh run download 50099344365 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..40}; do gh run download 50100848463 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           cp built/ysflight64_gl1.exe runtime/
           python changes/free-flight/film.py Su57 "$TAG" turn
           python changes/free-flight/film.py Su47 "$TAG" sweep
