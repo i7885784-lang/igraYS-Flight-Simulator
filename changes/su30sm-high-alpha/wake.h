@@ -59,7 +59,9 @@ inline Levels intensity(double deg,double g,double mach,double q,double alt,
  const double dp=load*loading;
  const double core=air.cloud(1.2*dp);
  const double weak=.14*fade((humidity-.91)/.08)*fade((alpha-6)/7)*fade((q-1700)/2500);
- const double local=fade((mach-.84)/.15)*(1-fade((mach-1.01)/.055));
+ // The region of expansion may straddle Mach 1. Its visibility still
+ // requires saturation. These bounds are visual tuning, not measured limits.
+ const double local=fade((mach-.875)/.092)*(1-fade((mach-1.036)/.086));
  const double cone=air.cloud(q*.21*local)*local;
  return {sat(flow*tip+attached*weak)*core,flow*turn*.86*air.cloud(.84*dp),
          flow*suction*air.cloud(1.08*dp),cone};
@@ -68,7 +70,7 @@ inline double approach(double previous,double goal,double dt,double rise,double 
  return mix(previous,goal,1-std::exp(-dt/(goal>previous?rise:fall)));
 }
 struct Flow {
- double travel=0,pass=1;
+ double travel=0,pass=1,duration=4.5;
  bool armed=true;
  Levels level={};
  void step(double dt,double speed,double prev,double mach,Levels target,bool flying){
@@ -79,21 +81,25 @@ struct Flow {
   if(!flying){
    target={};pass=1;armed=false;
   }else{
+   // Bound the visible episode in simulation seconds, independently of
+   // how quickly individual droplets are carried through the expansion.
+   const double rate=(mach-prev)/dt;
+   const double change=std::fabs(rate);
+   const double remaining=std::fabs(mach-1);
    const bool crossed=(prev<1 && mach>=1)||(prev>1 && mach<=1);
-   // In very humid air allow earlier local expansion before Mach 1.
-   const bool early=prev<.925 && mach>=.925 && target.cone>.18;
-   if(armed && (crossed || early)){
-    // Short, game-tuned condensation transient, independent of sound.
-    // Sample the crossing within the frame even at low frame rates.
-    pass=.06+sat((mach-(early?.925:1.))/(mach-prev))*ds/132;
-    if(pass>.32)pass=.32;
+   const bool approaching=(1-mach)*rate>0 && change>.0005 &&
+                          remaining<.063 && remaining<=change*1.95;
+   if(armed && (crossed || approaching) && target.cone>.025){
+    duration=5.1-1.34*fade((change-.006)/.032);
+    pass=sat(dt*.5/duration);
     armed=false;
    }else{
-    pass=sat(pass+ds/132);
-    if(pass>=1 && (mach<.89 || mach>1.045))armed=true;
+    pass=sat(pass+dt/duration);
+    if(pass>=1 && remaining>.085)armed=true;
    }
   }
-  level.cone=target.cone*fade(pass/.2)*fade((1-pass)/.58);
+  const double envelope=fade(pass/.26)*fade((1-pass)/.36);
+  level.cone=target.cone*envelope;
   level.sheet=approach(level.sheet,target.sheet,dt,.045,.065);
   level.lex=approach(level.lex,target.lex,dt,.048,.077);
   level.tip=approach(level.tip,target.tip,dt,.055,.086);

@@ -160,30 +160,47 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
  glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
  glBegin(GL_QUADS);
  if(l.cone>.006){
-  // Condense first against the shoulders, flare over the wing roots,
-  // then carry the cloud past the trailing edge along the relative flow.
+  // The condensation pattern stays near the local expansion while fresh
+  // air streams through it. Align the waist and shoulder to each DNM wing.
+  const double progress=flow.pass;
+  const double grow=fade(progress/.39);
+  const double shed=fade((progress-.58)/.42);
+  const double start=w.lexZ+.75;
+  const double length=start-w.back+1.6;
+  const double shift=length*(.08+.16*grow+.58*shed);
+  const double span=w.tip-w.lexX;
   const int rings=distance<220?9:6;
-  const double pulse=flow.pass,spread=fade(pulse/.43);
-  const double sweep=(w.front-w.back)*(.2+1.6*pulse)+6*fade((pulse-.42)/.58);
-  const double start=w.lexZ+1.6;
   for(int j=0;j<rings;j++){
    const double u=(j+.5)/rings;
    const int count=(int)((15+24*u)*(rings/9.));
-   const double r=.62*w.lexX+u*w.tip*(.30+.68*spread);
    for(int i=0;i<count;i++){
     const int seed=71*j+i;
     const double a=(i+j*.382+hash(seed)*.23)*6.2831853/count;
-    const double ripple=.16*sin(4*a+flow.travel*.16)+.09*sin(9*a-flow.travel*.23+u*5);
-    const double radius=r+.45*(hash(seed+70)-.5)+ripple*u;
     const double lateral=cos(a),vertical=sin(a);
-    // Elliptical at the canopy and wing roots, rounder as it separates.
-    const double x=radius*lateral*(1+.21*(1-u));
-    const double y=radius*vertical*(.56+.42*u);
-    const double z=start-u*(start-w.back)*.86+ripple+.75*(hash(seed+461)-.5);
-    const double size=(.82+1.5*u)*(.9+.28*hash(seed+901))*(9./rings);
+    // Two scales of travelling ripples break up the rim without rotating
+    // the whole cloud. Distances are integrated, even if airspeed changes.
+    const double ripple=.15*sin(4*a+11*u-flow.travel*.086)
+                       +.09*sin(9*a+18*u-flow.travel*.163);
+    const double radius=.68*w.lexX+u*span*(.61+.62*grow+.17*shed)
+                        +.46*(hash(seed+70)-.5)+ripple*u;
+    const double x=radius*lateral*(1+.18*(1-u));
+    const double y=radius*vertical*(.51+.50*u);
+    const double sweep=(w.front-w.tipFront)*lateral*lateral*u*.33;
+    const double z=start-length*u*.79-sweep+ripple+.72*(hash(seed+461)-.5);
+    const double size=(.82+1.47*u)*(.9+.28*hash(seed+901))*(9./rings);
     const double density=l.cone*fade(u*6)*fade((1-u)*2.65)*(.235+.06*hash(seed+109));
-    c.puff(f.at(x,y,z)+aft*sweep,size,size*.89,a+u+flow.travel*.044,density);
+    c.puff(f.at(x,y,z)+aft*shift,size,size*.89,a+u+flow.travel*.017,density);
    }
+  }
+  // Wisps peel off the compressed rear edge, distinct from the main shell.
+  if(distance<220)for(int i=0;i<60;i++){
+   const double phase=hash(i+377)+flow.travel*(.39+.22*hash(i+79))/length;
+   const double v=phase-floor(phase),angle=i*2.399963;
+   const double r=w.lexX+span*(.24+.38*hash(i+221))*(.6+.4*grow)+v*.42;
+   const double strength=l.cone*fade(v*5)*fade((1-v)*1.6);
+   const V pos=f.at(r*cos(angle),r*.84*sin(angle),start-.48*length)
+                +aft*(shift+v*length);
+   c.puff(pos,.78+v*.85,1.05+v,angle+v*2,.18*strength);
   }
  }
  if(distance<670 && l.sheet>.006){
@@ -256,7 +273,7 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
  auto &l=s.flow.level;
 #ifdef V861_VALIDATION
  if(dt>0 && l.cone>.01){
-  printf("CLOUD09 time=%.4f mach=%.5f phase=%.4f alpha=%.4f\n",now,mach,s.flow.pass,l.cone);
+  printf("CLOUD10 time=%.4f mach=%.5f phase=%.4f alpha=%.4f\n",now,mach,s.flow.pass,l.cone);
  }
 #endif
  if(distance>1800){s.count=0;return true;}

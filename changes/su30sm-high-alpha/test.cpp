@@ -42,17 +42,30 @@ int main(){
    f.step(dt,335,.995,.995,{0,0,0,1},true);
    assert(f.level.cone==0);
   }
-  for(int direction:{-1,1}){
-   f.step(dt,335,1-direction*.002,1+direction*.002,{0,0,0,1},true);
-   assert(f.level.cone>0);
-   for(double t=0;t<.5;t+=dt)f.step(dt,335,1,1,{1,1,1,1},true);
-   assert(f.level.cone==0 && f.level.sheet>.99);
-   for(double t=0;t<.3;t+=dt)f.step(dt,335,.999,1.001,{},true);
-   assert(f.level.sheet<.012 && f.level.tip<.035);
-   f.step(dt,335,.999,1.001,{0,0,0,1},true);
-   assert(f.level.cone==0);
-   f.step(dt,410,1.1,1.2,{},true);
+  for(int direction:{-1,1})for(double rate:{.005,.02,.035}){
+   Wake::Flow run;
+   double prev=1-direction*.12,visible=0,peak=0;
+   int episodes=0;
+   for(double t=dt;t<.24/rate;t+=dt){
+    const double m=1+direction*(t*rate-.12),v=m*336.36;
+    const double last=run.level.cone;
+    run.step(dt,v,prev,m,intensity(2,1,m,.56*v*v,1000,.78,2877),true);
+    if(run.level.cone>.05){
+     visible+=dt;
+     if(last<=.05)episodes++;
+    }
+    peak=std::max(peak,run.level.cone);
+    prev=m;
+   }
+   assert(episodes==1 && peak>.9 && visible>=3 && visible<=5.2);
   }
+  for(int i=0;i<1000;i++){
+   f.step(dt,335,.999,1.001,{1,1,1,1},true);
+  }
+  assert(f.level.cone==0 && f.level.sheet>.99);
+  for(double t=0;t<.3;t+=dt)f.step(dt,335,.999,1.001,{},true);
+  assert(f.level.sheet<.012 && f.level.tip<.035);
+  assert(intensity(1,1,1,60000,1000,.1,3000).cone==0);
  }
  assert(Wake::wave(2,165,100)<0 && Wake::wave(2,180,100)>0);
  for(double fuel:{0.,4820.,9640.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
