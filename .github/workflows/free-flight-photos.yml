@@ -5,35 +5,38 @@ on:
     paths: [.github/workflows/free-flight-photos.yml]
 permissions:
   contents: write
+  actions: read
 jobs:
   photos:
     runs-on: windows-2022
     timeout-minutes: 24
     env:
-      TAG: free-flight-04
+      TAG: free-flight-07
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             changes/free-flight
-            screenshots
-      - run: pip install Pillow
+      - run: pip install Pillow imageio-ffmpeg
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in {1..45}; do gh release download "$TAG" -p FreeFlight_x64.zip && break; sleep 15; done
+          gh release download free-flight-06 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for model in Su30SM Su27 MiG29 Su34 Su47 Su57; do
-            python changes/free-flight/capture.py "$model" "$TAG"
-          done
-      - shell: bash
+          for i in {1..40}; do gh run download 50099344365 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          cp built/ysflight64_gl1.exe runtime/
+          python changes/free-flight/film.py Su57 "$TAG" turn
+          python changes/free-flight/film.py Su47 "$TAG" sweep
+          python changes/free-flight/film.py Su57 "$TAG" mach
+          cd screenshots/"$TAG"
+          ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
+          "$ffmpeg" -loglevel error -framerate 10 -i turn-%02d.jpg -framerate 10 -i sweep-%02d.jpg -framerate 10 -i mach-%02d.jpg -filter_complex "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 FreeFlight07.mp4
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release upload "$TAG" FreeFlight07.mp4 --clobber
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          export GIT_INDEX_FILE=.git/photos-index
-          git read-tree --empty
-          git add --sparse -f screenshots/"$TAG"/*.png
-          revision=$(git commit-tree "$(git write-tree)" -m "Capture external views of $TAG")
-          git push origin "$revision:refs/heads/evidence/$TAG-$GITHUB_RUN_ID"
+        with:
+          name: wing-review
+          path: screenshots/free-flight-07/*.jpg
+          retention-days: 7

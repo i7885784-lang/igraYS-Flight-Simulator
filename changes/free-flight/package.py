@@ -4,7 +4,7 @@ import hashlib, json, re, sys, zipfile
 
 BASE={32:'8d0ca475cefdf07ac96500ba0685bafe7c6585c4d760bd885b3f61dc0cc20d0a',
       64:'dcf6aa2385e7b5d1bd132d562bd66422d7a3663f78597a4d513ef8098325dc07'}
-TAG='free-flight-06'
+TAG='free-flight-07'
 URL='https://github.com/i7885784-lang/igraYS-Flight-Simulator/releases/download/'+TAG+'/'
 # Game balance presets. Upper and lower lift shoulders and full-stick demand.
 CURVES={'su27':(21,-15,24),'mig29':(19,-14,22),'su30sm':(22,-16,24),
@@ -29,6 +29,33 @@ def tune(data,model):
         data,count=re.subn(b'(?m)^'+key.encode()+rb'[ \t]+[-.0-9]+deg',f'{key} {value}deg'.encode(),data)
         assert count==1,key
     return data
+
+def pressure_sound(cabin):
+    # Original short filtered pressure transient. No external sound assets.
+    import io, wave, struct, random, math
+    rng=random.Random(709)
+    dst=io.BytesIO()
+    rate=22050
+    frames=bytearray()
+    bass=air=0.
+    for i in range(rate):
+        t=i/rate
+        air=.89*air+.11*rng.uniform(-1,1)
+        bass=.978*bass+.022*rng.uniform(-1,1)
+        if cabin:
+            v=(.44*air+.67*bass)*math.sin(math.pi*t)**2
+        else:
+            v=0.
+            for delay,gain in ((0,1),(.104,.68),(.183,.18)):
+                u=t-delay
+                if u>=0:
+                    v+=gain*(.51*math.sin(380*u)*math.exp(-44*u)
+                        +(.82*air+1.6*bass)*math.exp(-6*u))*min(1,u*950)
+        frames.extend(struct.pack('<h',round(29000*math.tanh(v)*min(1,(1-t)*30))))
+    with wave.open(dst,'wb') as sound:
+        sound.setparams((1,2,rate,0,'NONE','not compressed'))
+        sound.writeframes(frames)
+    return dst.getvalue()
 
 def package(base,bits,exe,out):
     assert sha(base.read_bytes())==BASE[bits]
@@ -65,12 +92,15 @@ def package(base,bits,exe,out):
             if name.endswith('_Play.yfs'):
                 data=re.sub(rb'(?m)^AIRPCMND LOADWEPN [^\n]*\n',b'',data)
             new.writestr(path,data)
+        new.writestr('runtime/humidity.txt',b'78\r\n')
+        new.writestr('runtime/sound/sonic.wav',pressure_sound(False))
+        new.writestr('runtime/sound/transonic.wav',pressure_sound(True))
         new.writestr('runtime/'+binary,exe)
         new.writestr('runtime/SOURCE_DOWNLOADS.txt',URL+'FreeFlight_Sources.zip\r\n')
         new.writestr('runtime/START_RU.txt',('Распакуйте всю папку runtime. Запустите Play_ с названием самолёта, например Play_Su27.bat.\r\n'
             'Самолёт уже в воздухе. Стрелки вверх и вниз управляют тангажом, влево и вправо — креном.\r\n'
             'При расходе топлива меняются центровка и инерция по трём осям. При переходе через скорость звука плавно меняется продольная устойчивость. Значения оценочные.\r\n'
-            'Y (русская Н) без Ctrl переключает обычное управление и пилотаж с индивидуальным пределом угла атаки в воздухе. Backspace, затем 0 в верхнем ряду отключает автопилот. В ручном полёте автоподруливание отключено.\r\nПри перегрузке могут появляться белые следы у законцовок крыла.\r\n').encode('utf-8-sig'))
+            'Y (русская Н) без Ctrl переключает обычное управление и пилотаж с индивидуальным пределом угла атаки в воздухе. Backspace, затем 0 в верхнем ряду отключает автопилот. В ручном полёте автоподруливание отключено.\r\nВо внешнем виде при манёврах видны вихри и пелена над крылом. Влажность для эффектов задаётся числом от 0 до 100 в humidity.txt до запуска игры. В кабине при переходе через Мах 1 слышен тихий шум. Звуковой удар слышен со стороны при прохождении волны через наблюдателя.\r\n').encode('utf-8-sig'))
     with zipfile.ZipFile(out) as z:
         assert z.testzip() is None
         assert len([n for n in z.namelist() if n.endswith('.bat')])==6
