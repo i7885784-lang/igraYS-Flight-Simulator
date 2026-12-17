@@ -13,6 +13,7 @@ scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 heading,pitch,distance={
+ 'left':(224,43,33),'flank':(55,32,31),'bank':(220,60,35),'heavy':(145,36,35),
  'turn':(141,61,30),'sweep':(126,55,31),'mach':(110,6,36)
 }[scene]
 scenario=(rt/(model+'_Play.yfs')).read_text()

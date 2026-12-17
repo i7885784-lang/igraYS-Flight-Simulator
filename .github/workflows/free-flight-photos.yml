@@ -11,7 +11,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 24
     env:
-      TAG: free-flight-07
+      TAG: free-flight-08
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,21 +22,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download free-flight-06 -p FreeFlight_x64.zip
+          gh release download free-flight-07 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for i in {1..40}; do gh run download 50100848463 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..40}; do gh run download 50102548871 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           cp built/ysflight64_gl1.exe runtime/
           python changes/free-flight/film.py Su57 "$TAG" turn
           python changes/free-flight/film.py Su47 "$TAG" sweep
           python changes/free-flight/film.py Su57 "$TAG" mach
+          python changes/free-flight/film.py Su27 "$TAG" left
+          python changes/free-flight/film.py MiG29 "$TAG" flank
+          python changes/free-flight/film.py Su30SM "$TAG" bank
+          python changes/free-flight/film.py Su34 "$TAG" heavy
           cd screenshots/"$TAG"
           ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
-          "$ffmpeg" -loglevel error -framerate 10 -i turn-%02d.jpg -framerate 10 -i sweep-%02d.jpg -framerate 10 -i mach-%02d.jpg -filter_complex "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 FreeFlight07.mp4
+          "$ffmpeg" -loglevel error -framerate 10 -i turn-%02d.jpg -framerate 10 -i sweep-%02d.jpg -framerate 10 -i mach-%02d.jpg -framerate 10 -i left-%02d.jpg -framerate 10 -i flank-%02d.jpg -framerate 10 -i bank-%02d.jpg -framerate 10 -i heavy-%02d.jpg -filter_complex "[0:v][1:v][2:v][3:v][4:v][5:v][6:v]concat=n=7:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 FreeFlight08.mp4
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          gh release upload "$TAG" FreeFlight07.mp4 --clobber
+          gh release upload "$TAG" FreeFlight08.mp4 --clobber
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: wing-review
-          path: screenshots/free-flight-07/*.jpg
+          path: screenshots/free-flight-08/*.jpg
           retention-days: 7
