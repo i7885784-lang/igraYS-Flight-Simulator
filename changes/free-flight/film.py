@@ -9,9 +9,9 @@ rt=root/'runtime'
 exe=rt/'ysflight64_gl1.exe'
 out=root/'screenshots'/sys.argv[2]
 out.mkdir(parents=True,exist_ok=True)
+scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
-scene=sys.argv[3]
 heading,pitch,distance={
  'turn':(144,39,30),'sweep':(126,46,31),'mach':(113,14,34)
 }[scene]
