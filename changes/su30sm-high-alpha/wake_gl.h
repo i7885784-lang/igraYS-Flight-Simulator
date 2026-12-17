@@ -1,4 +1,6 @@
 #pragma once
+#include "jet.h"
+#include "fsexhaustprofile.h"
 #include "wake.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -32,6 +34,7 @@ struct Track {
  bool outside=false,passed=false;
  V eye,pos;
  Flow flow;
+ double ignition[2]={};
  Sample trail[48];
  int head=0,count=0;
 };
@@ -229,6 +232,7 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
  }
  glEnd();glDisable(GL_TEXTURE_2D);
 }
+#include "jet_gl.h"
 static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool cabin,double fog){
  auto &p=a.Prop();const Wing *w=wing(p.GetIdentifier());
  if(!w)return false;
@@ -280,6 +284,7 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
  Frame f;f.p=pos;
  const auto &att=a.GetAttitude();
  att.Mul(f.x,V(1,0,0));att.Mul(f.y,V(0,1,0));att.Mul(f.z,V(0,0,1));
+ engines(f,p,s,eye,distance,now,dt,reset,cabin);
  Sample current;current.time=now;current.strength=l.tip;
  for(int k=0;k<2;k++)current.tip[k]=f.at((2*k-1)*w->tip,w->tipY,w->tipBack);
  if(!s.count || now-s.trail[s.head].time>=.012){

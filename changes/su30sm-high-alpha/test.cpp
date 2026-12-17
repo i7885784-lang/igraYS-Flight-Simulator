@@ -1,3 +1,4 @@
+#include "jet.h"
 #include "wake.h"
 #include "flight_effects.h"
 #include "su30_high_alpha.h"
@@ -24,6 +25,7 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(int i=0;i<6;i++){const auto &j=Wake::jet(i);assert(Wake::jetIndex(j.id)==i);auto dry=Wake::burn(j,1,1,1,1,0),low=Wake::burn(j,1,.2,1.225,1,1),high=Wake::burn(j,1,1.6,.35,1,1);assert(dry.power==0 && high.power<low.power && high.spacing>low.spacing && high.length>low.length && j.x0*j.x1<0);}
  assert(Wake::wing("OTHER")==nullptr);
  using Wake::intensity;
  assert(intensity(2,1,.6,16000,500,.8,3000).tip==0);

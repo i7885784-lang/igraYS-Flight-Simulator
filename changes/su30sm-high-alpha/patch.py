@@ -210,3 +210,27 @@ put(sim,(root/sim).read_text()+'''
 #include "wake_gl.h"
 #endif
 ''')
+# Procedural GL1 exhaust replaces only the six custom aircraft's old meshes.
+for hdr in ['jet.h','jet_gl.h']:
+ put('YSFLIGHT/src/core/'+hdr,(stage/hdr).read_text())
+patch(vehicle+'fsairplaneproperty.h','double GetNozzleOpening() const', '''bool JetRunning(int i) const {
+    return IsActive()==YSTRUE && staPowerLoss!=YSTRUE && GetFuelLeft()>0 &&
+           (!su27Managed || (i==0?su27SpoolLeft:su27SpoolRight)>.08);
+ }
+ double JetElevator() const {return modelElevatorPose>=-1?modelElevatorPose:YsBound(ctlElevator+ctlElvTrim,-1.0,1.0);}
+ double JetAileron() const {return modelAileronPose>=-1?modelAileronPose:ctlAileron;}
+ double JetRudder() const {return modelRudderPose>=-1?modelRudderPose:GetRudder();}
+ double GetNozzleOpening() const''')
+anchor='  const double nozzleStep=YsBound(staNozzleOpening,0.0,1.0)*20.0;'
+patch(cpp,anchor,'''#if defined(_WIN32) || defined(FF_WAKE_TEST)
+  for(int id=110;id<=111;++id){vis.SetState(id,0);vis.SetShow(id,YSFALSE);}
+#endif
+'''+anchor)
+anchor='   const bool dryExhaust=!plume'
+patch(cpp,anchor,'''#if defined(_WIN32) || defined(FF_WAKE_TEST)
+   for(int id=112;id<=113;++id){vis.SetState(id,0);vis.SetShow(id,YSFALSE);}
+   const bool dryExhaust=false;
+#else
+'''+anchor)
+anchor='   for(int c=114;c<=115;++c)'
+patch(cpp,anchor,'#endif\n'+anchor)
