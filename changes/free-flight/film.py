@@ -14,11 +14,13 @@ profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 heading,pitch,distance={
  'left':(224,43,33),'flank':(55,32,31),'bank':(220,60,35),'heavy':(145,36,35),
- 'turn':(141,61,30),'sweep':(126,55,31),'mach':(110,6,36)
+ 'turn':(141,61,30),'sweep':(126,55,31),'mach':(110,6,36),'cobra':(113,8,35),'slow':(144,35,34)
 }[scene]
 scenario=(rt/(model+'_Play.yfs')).read_text()
 if scene=='mach':
- scenario=scenario.replace('180m/s','352m/s').replace('CTLTHROT 0.55','CTLTHROT 0.86')
+ scenario=scenario.replace('180m/s','365m/s').replace('CTLTHROT 0.55','CTLTHROT 0.86')
+if scene=='slow':
+ scenario=scenario.replace('180m/s','88m/s')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
 script+=f'FLIGHTCMD:LABVIEW {heading} {pitch} {distance} 0\n'+('BTNFUNC:VIEWZOOM\n'*6)+'REM START_LIVE\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*100)
@@ -55,15 +57,19 @@ try:
  time.sleep(.25)
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
+ if scene=='cobra':
+  toggle()
+  wait('SU30_HIGH_ALPHA enabled=1',10)
  frames=[]
  start=time.monotonic()
- for i in range(40):
-  time.sleep(max(0,start+i*.1-time.monotonic()))
-  if scene!='mach' and i in (4,20):key(0x28,i==4)
+ for i in range(80):
+  time.sleep(max(0,start+i*.05-time.monotonic()))
+  if scene not in ('mach','slow') and i in (8,40):key(0x28,i==8)
   frames.append(ImageGrab.grab(bbox=(0,0,1024,768)))
  print(scene, 'elapsed',time.monotonic()-start,flush=True)
  for i,frame in enumerate(frames):
   frame.save(out/f'{scene}-{i:02}.jpg',quality=93)
+ print([l for l in log.read_text(errors='replace').splitlines() if l.startswith('CLOUD09')],flush=True)
  print([l[:350] for l in log.read_text(errors='replace').splitlines() if l.startswith('MODELCHECK')][::10],flush=True)
 finally:
  key(0x28,False)
