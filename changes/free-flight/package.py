@@ -12,7 +12,19 @@ CURVES={'su27':(21,-15,24),'mig29':(19,-14,22),'su30sm':(22,-16,24),
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 
-def tune(data,angles):
+# Game reference configuration, without external stores. kg, kg, m^2.
+AIRFRAME={'su27':(16380,9400,62),'mig29':(10900,3500,38),'su30sm':(18800,9640,62),
+          'su34':(22500,12100,62),'su47':(19500,12000,56),'su57':(18500,11100,82)}
+def fields(model):
+    dry,fuel,area=AIRFRAME[model]
+    return {b'WEIGHCLN':f'{dry}kg'.encode(),b'WEIGFUEL':f'{fuel}kg'.encode(),
+            b'WINGAREA':f'{area}m^2'.encode()}
+
+def tune(data,model):
+    angles=CURVES[model]
+    for key,value in fields(model).items():
+        data,count=re.subn(rb'(?m)^'+key+rb'[ \t]+\S+',key+b' '+value,data)
+        assert count==1,(model,key)
     for key,value in zip(('CRITAOAP','CRITAOAM','MXIPTAOA'),angles):
         data,count=re.subn(b'(?m)^'+key.encode()+rb'[ \t]+[-.0-9]+deg',f'{key} {value}deg'.encode(),data)
         assert count==1,key
@@ -49,7 +61,7 @@ def package(base,bits,exe,out):
                 data=data.replace(b'start "" ',b'if not exist "user" mkdir "user"\r\nstart "" ').replace(b' -script ',b' -userdir "%~dp0user" -configdir "%~dp0config" -script ')
             if name=='Play_Su30SM.bat':data=old.read(f'runtime/Play_Su30SM_{bits}.bat')
             if name.startswith('aircraft/') and name.endswith('.dat') and Path(name).stem in CURVES:
-                data=tune(data,CURVES[Path(name).stem])
+                data=tune(data,Path(name).stem)
             if name.endswith('_Play.yfs'):
                 data=re.sub(rb'(?m)^AIRPCMND LOADWEPN [^\n]*\n',b'',data)
             new.writestr(path,data)
@@ -65,7 +77,9 @@ def package(base,bits,exe,out):
         assert len([n for n in z.namelist() if n.endswith('.exe')])==1
         for model in CURVES:
             assert z.read('runtime/aircraft/'+model+'.dnm')
-            assert z.read('runtime/aircraft/'+model+'.dat')
+            dat=z.read('runtime/aircraft/'+model+'.dat')
+            for key,value in fields(model).items():
+                assert re.findall(rb'(?m)^'+key+rb'[ \t]+(\S+)',dat)==[value]
         print(out,len(z.namelist()),out.stat().st_size,sum(i.file_size for i in z.infolist()))
 
 if __name__=='__main__':
