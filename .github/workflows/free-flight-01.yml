@@ -27,10 +27,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          test "$(gh run view 50124591465 --json headSha --jq .headSha)" = 53705f2f21ebb071fe5cac6b9e57f695ebf73c4c
+          test "$(gh run view 50126280340 --json headSha --jq .headSha)" = e8e5c56e1535c40c0172f96efc19d4b4a98abd22
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_${{ matrix.arch }}.zip
           for i in {1..32}; do
-            if gh run download 50124591465 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
+            if gh run download 50126280340 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
             sleep 15
           done
           test -f built/build-info.json
