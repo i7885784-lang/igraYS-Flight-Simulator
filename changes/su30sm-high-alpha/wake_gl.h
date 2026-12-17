@@ -31,7 +31,7 @@ struct Track {
  double time=-1,previousMach=0,gap=0,lastSound=-10;
  bool outside=false,passed=false;
  V eye,pos;
- Levels level={};
+ Flow flow;
  Sample trail[48];
  int head=0,count=0;
 };
@@ -79,7 +79,7 @@ static void surface(const Wing &w,const Frame &f,const Levels &l,double t,int si
    const double depth=sin(3.141593*v);
    const double edge=fade(u*7)*fade((1-u)*7)*fade(v*5)*fade((1-v)*2.65);
    const double stream=sin(18*u+v*3+curl*.7-t*1.5);
-   const double a=l.sheet*edge*(.215+.025*curl+.022*stream);
+   const double a=l.sheet*edge*(.18+.025*curl+.022*stream);
    const double x=mix(w.root,w.tip,u)+v*.16*(w.front>w.tipFront?1:-1);
    const double height=.12+depth*(.19+layer*.26+l.sheet*.29+.05*curl)+v*v*.68;
    const double y=mix(w.rootY,w.tipY,u)+liftSide*height;
@@ -150,7 +150,7 @@ struct Cloud {
  }
 };
 static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
-                 double distance,double t,double liftSide,double speed){
+                 double distance,double liftSide,const Flow &flow,const V &aft){
  if(l.cone<.006 && l.sheet<.006 && l.lex<.006)return;
  const V view=unit(eye-f.p);
  const V right=unit((fabs(view*f.y)<.94?f.y:f.z)^view);
@@ -160,22 +160,29 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
  glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
  glBegin(GL_QUADS);
  if(l.cone>.006){
-  // Sample a hollow volume in staggered rings. Vary thickness and radius
-  // continuously so even a grazing view has a feathered leading edge.
+  // Condense first against the shoulders, flare over the wing roots,
+  // then carry the cloud past the trailing edge along the relative flow.
   const int rings=distance<220?9:6;
+  const double pulse=flow.pass,spread=fade(pulse/.43);
+  const double sweep=(w.front-w.back)*(.2+1.6*pulse)+6*fade((pulse-.42)/.58);
+  const double start=w.lexZ+1.6;
   for(int j=0;j<rings;j++){
    const double u=(j+.5)/rings;
-   const int count=(int)((14+27*u)*(rings/9.));
-   const double r=(.95+u*w.tip*1.12)*(.82+.18*l.cone);
+   const int count=(int)((15+24*u)*(rings/9.));
+   const double r=.62*w.lexX+u*w.tip*(.30+.68*spread);
    for(int i=0;i<count;i++){
     const int seed=71*j+i;
     const double a=(i+j*.382+hash(seed)*.23)*6.2831853/count;
-    const double pulse=.25*sin(4*a+t*3.1)+.14*sin(9*a-t*4.6+u*5);
-    const double radius=r+.45*(hash(seed+70)-.5)+pulse*u;
-    const double z=2.9-8.5*u-1.6*u*u+pulse+.92*(hash(seed+461)-.5);
-    const double size=(1.02+1.32*u)*(.9+.28*hash(seed+901))*(9./rings);
-    const double density=l.cone*fade(u*4)*fade((1-u)*2.65)*(.245+.065*hash(seed+109));
-    c.puff(f.at(radius*cos(a),radius*sin(a),z),size,size*.94,a+u+t*.23,density);
+    const double ripple=.16*sin(4*a+flow.travel*.16)+.09*sin(9*a-flow.travel*.23+u*5);
+    const double radius=r+.45*(hash(seed+70)-.5)+ripple*u;
+    const double lateral=cos(a),vertical=sin(a);
+    // Elliptical at the canopy and wing roots, rounder as it separates.
+    const double x=radius*lateral*(1+.21*(1-u));
+    const double y=radius*vertical*(.56+.42*u);
+    const double z=start-u*(start-w.back)*.86+ripple+.75*(hash(seed+461)-.5);
+    const double size=(.82+1.5*u)*(.9+.28*hash(seed+901))*(9./rings);
+    const double density=l.cone*fade(u*6)*fade((1-u)*2.65)*(.235+.06*hash(seed+109));
+    c.puff(f.at(x,y,z)+aft*sweep,size,size*.89,a+u+flow.travel*.044,density);
    }
   }
  }
@@ -188,15 +195,17 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
    const double span=fade(7*u)*fade((1-u)*6);
    // Advect along each local chord, then expand and dissolve behind the wing.
    for(int j=0;j<10;j++){
-    const double clock=(j+hash(i+27))*.1+t*(.63+.32*hash(i+6)+.28*sat(speed/300));
+    const double chord=front-rear+2.15;
+    const double clock=(j+hash(i+27))*.1+flow.travel*(.54+.25*hash(i+6))/chord;
     const double v=clock-floor(clock);
-    const double eddy=sin(6*v+phase+t*1.8);
+    const double eddy=sin(6*v+phase+flow.travel*.23);
     const double x=mix(w.root,w.tip,u)+v*(.14*eddy+(w.tipFront<w.front?.26:-.26));
     const double height=.12+.42*sin(v*3.14159)+v*v*(.75+.42*eddy);
-    const double z=mix(front,rear-1.4-l.sheet*(2.15+.88*eddy),v);
+    const double z=mix(front,rear,v);
+    const double drift=fade((v-.52)/.48)*(.65+l.sheet*(1.9+.43*eddy));
     const double rad=(.47+.93*v)*(.81+.32*hash(17*i+j))*(lanes==10?1.32:1.);
     const double amount=l.sheet*span*fade(v*5.2)*fade((1-v)*2.18);
-    c.puff(f.at(side*x,mix(w.rootY,w.tipY,u)+height*liftSide,z),
+    c.puff(f.at(side*x,mix(w.rootY,w.tipY,u)+height*liftSide,z)+aft*drift,
            rad,rad*.81,phase+side*v*2.35,amount*(.22+.12*hash(i+43*j)));
    }
   }
@@ -214,7 +223,7 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
  const double mach=p.GetMach(),speed=p.GetVelocity(),deg=p.GetAOA()*57.29578;
  const bool reset=s.time<0 || dt<0 || dt>1 || (pos-s.pos).GetLength()>speed*dt+55;
  if(reset){
-  s.count=s.head=0;s.level={};s.outside=s.passed=false;
+  s.count=s.head=0;s.flow=Flow();s.outside=s.passed=false;
   s.previousMach=mach;s.lastSound=now-10;dt=0;
  }
  V vel;p.GetVelocity(vel);
@@ -236,22 +245,27 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
   }else if(mach<.96)s.passed=false;
   s.outside=external;
  }
- s.time=now;s.pos=pos;s.eye=eye;s.previousMach=mach;
+ s.time=now;s.pos=pos;s.eye=eye;
  static const double wet=humidity();
- Levels target=intensity(deg,p.GetG(),mach,speed,pos.y(),sat(wet+.16*fog));
- if(p.IsOnGround()==YSTRUE)target={};
- auto follow=[&](double &v,double goal){
-  v=mix(v,goal,1-exp(-dt/(goal>v?.105:.29)));
- };
- auto &l=s.level;
- follow(l.sheet,target.sheet);follow(l.tip,target.tip);follow(l.lex,target.lex);follow(l.cone,target.cone);
+ // The engine adds wind drift separately to ground position. GetVelocity
+ // already returns air-relative velocity. Only detached trails drift with wind.
+ const double q=.5*FsGetAirDensity(pos.y())*speed*speed;
+ Levels target=intensity(deg,p.GetG(),mach,q,pos.y(),sat(wet+.16*sat(fog)),9.80665*p.GetTotalWeight()/w->area);
+ s.flow.step(dt,speed,s.previousMach,mach,target,p.IsOnGround()!=YSTRUE);
+ s.previousMach=mach;
+ auto &l=s.flow.level;
+#ifdef V861_VALIDATION
+ if(dt>0 && l.cone>.01){
+  printf("CLOUD09 time=%.4f mach=%.5f phase=%.4f alpha=%.4f\n",now,mach,s.flow.pass,l.cone);
+ }
+#endif
  if(distance>1800){s.count=0;return true;}
  Frame f;f.p=pos;
  const auto &att=a.GetAttitude();
  att.Mul(f.x,V(1,0,0));att.Mul(f.y,V(0,1,0));att.Mul(f.z,V(0,0,1));
  Sample current;current.time=now;current.strength=l.tip;
  for(int k=0;k<2;k++)current.tip[k]=f.at((2*k-1)*w->tip,w->tipY,w->tipBack);
- if(!s.count || now-s.trail[s.head].time>=.025){
+ if(!s.count || now-s.trail[s.head].time>=.012){
   s.head=(s.head+1)%48;s.trail[s.head]=current;
   if(s.count<48)s.count++;
  }
@@ -264,13 +278,15 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
  glDisable(GL_LIGHTING);glDisable(GL_TEXTURE_2D);glDisable(GL_CULL_FACE);glDisable(GL_ALPHA_TEST);
  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
  glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glShadeModel(GL_SMOOTH);
- const double liftSide=2*fade((deg+6)/10)-1;
- mist(f,*w,l,eye,distance,now,liftSide,speed);
+ const double liftSide=2*fade((p.GetG()+.6)/1.2)-1;
+ const V aft=-unit(vel);
+ const double phase=s.flow.travel*.047;
+ mist(f,*w,l,eye,distance,liftSide,s.flow,aft);
  for(int k=0;k<2;k++){
   const int side=k*2-1;
   if(distance<900){
-   surface(*w,f,l,now,side,liftSide);
-   if(l.lex>.01)rootVortex(*w,f,l.lex,now,side,eye,liftSide);
+   surface(*w,f,l,phase,side,liftSide);
+   if(l.lex>.01)rootVortex(*w,f,l.lex,phase,side,eye,liftSide);
   }
   // Narrow plume over the outer chord connecting sheet and tip vortex.
   if(l.tip>.008 && distance<900){
@@ -284,18 +300,19 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
    }
    ribbon(lip,widths,opacity,12,eye);
   }
+  const double life=trailLife(speed);
   V path[50];double width[50],alpha[50];int n=0;
   for(int j=-1;j<s.count;j++){
    const Sample &sample=j<0?current:s.trail[(s.head+48-j)%48];
    const double age=now-sample.time;
-   if(age>1.12)break;
+   if(age>life)break;
    if(j==0 && age<.0001)continue;
    path[n]=sample.tip[k]+wind*age+V(0,-age*.64,0);
    const double turn=sample.time*21+age*7;
    const double drift=side*age*(.13+.47*age);
    path[n]=path[n]+V(drift*cos(turn),age*.26*sin(turn*.76),drift*sin(turn));
    width[n]=(.055+.16*sample.strength+.88*age)*(1+.12*age*cos(turn));
-   alpha[n]=sample.strength*.93*fade(1-age/1.12)/(1+1.9*age);
+   alpha[n]=sample.strength*.93*fade(1-age/life)/(1+1.9*age);
    n++;
   }
   if(n>=2){

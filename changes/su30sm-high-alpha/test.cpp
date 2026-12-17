@@ -25,11 +25,35 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
 }
 int main(){
  assert(Wake::wing("OTHER")==nullptr);
- assert(Wake::intensity(2,1,.6,170,500,.8).tip==0);
- assert(Wake::intensity(16,6,.7,180,500,.8).sheet>.8);
- assert(Wake::intensity(16,6,.7,180,500,.1).sheet==0);
- assert(Wake::intensity(2,1,1,340,500,.8).cone>.95);
- assert(Wake::intensity(2,1,1.3,430,500,.8).cone==0);
+ using Wake::intensity;
+ assert(intensity(2,1,.6,16000,500,.8,3000).tip==0);
+ assert(intensity(16,6,.7,18000,500,.8,3000).sheet>.8);
+ assert(intensity(16,6,.7,18000,500,.1,3000).sheet==0);
+ assert(intensity(22,1,.23,3100,500,.78,3000).sheet==0);
+ assert(intensity(22,1,.23,3100,500,.78,3000).tip==0);
+ assert(intensity(18,6,.2,2600,500,.78,3000).sheet==0);
+ assert(intensity(13,1,.26,4300,500,.99,3000).tip>0);
+ assert(intensity(4,6,.8,38000,500,.78,3000).sheet==0);
+ assert(intensity(2,1,1,60000,500,.8,3000).cone>.95);
+ assert(intensity(2,1,1.3,80000,500,.8,3000).cone==0);
+ for(double dt:{.005,.016,.033,.066,.1,.16}){
+  Wake::Flow f;
+  for(double t=0;t<3;t+=dt){
+   f.step(dt,335,.995,.995,{0,0,0,1},true);
+   assert(f.level.cone==0);
+  }
+  for(int direction:{-1,1}){
+   f.step(dt,335,1-direction*.002,1+direction*.002,{0,0,0,1},true);
+   assert(f.level.cone>0);
+   for(double t=0;t<.5;t+=dt)f.step(dt,335,1,1,{1,1,1,1},true);
+   assert(f.level.cone==0 && f.level.sheet>.99);
+   for(double t=0;t<.3;t+=dt)f.step(dt,335,.999,1.001,{},true);
+   assert(f.level.sheet<.012 && f.level.tip<.035);
+   f.step(dt,335,.999,1.001,{0,0,0,1},true);
+   assert(f.level.cone==0);
+   f.step(dt,410,1.1,1.2,{},true);
+  }
+ }
  assert(Wake::wave(2,165,100)<0 && Wake::wave(2,180,100)>0);
  for(double fuel:{0.,4820.,9640.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
  assert(!FlightEffects::profile("OTHER"));
