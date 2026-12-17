@@ -30,23 +30,31 @@ inline bool trails(double g,double q,double mach)
 namespace FlightEffects
 {
 // Fictional game tuning. Multipliers act on angular acceleration, not frame rate.
-// Game estimates, not measured aircraft data. Stations in mean aerodynamic
-// chords (MAC), increasing aft from the leading edge. Distances in metres.
-// dryX/Y/Z are RMS distances from the dry centroid (lateral/up/aft).
+// Game estimates supplied for version 06, clean configuration.
+// Stations measured aft from the nose, distances in m, inertias in kg m^2.
+struct Moments {double pitch,roll,yaw;};
 struct Layout {
-    double chord,dryCG,dryX,dryY,dryZ;
-    double forward,aft,wingArm,loadArm,subFocus,supFocus;
+    double chord,leadingEdge,cg[5]; // fraction MAC at 0/25/50/75/100% fuel
+    double wingShare,wingStation,loadArm;
+    Moments empty,full;
+    double low,trans,high,highMach; // focus at M .5, .95, highMach
 };
 struct Feel { Layout layout; const char *name; double pitch,roll,yaw,range,fade,showAngle; };
 inline const Feel *profile(const char *id)
 {
     static const Feel presets[]={
-        {{5.0,.320,2.75,.71,5.25, .08,.61,3.8,4.2,.30,.445},"SU-27_FLANKER", .93,1.00,.91,1.04,.26,64},
-        {{4.0,.285,2.00,.60,4.10, .03,.66,2.8,3.1,.35,.450},"MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30,40},
-        {{5.1,.310,2.83,.77,5.65, .04,.72,3.6,4.1,.29,.460},"SU-30SM_CUSTOM",.98,.97,.94,1.10,.18,90},
-        {{5.3,.270,2.95,.86,6.20,-.06,.68,3.4,3.7,.34,.470},"SU-34_FULLBACK",.74,.72,.76,.93,.32,27},
-        {{5.4,.345,3.12,.80,5.45, .12,.65,4.3,4.5,.29,.455},"SU-47_BERKUT",1.05,1.14,.90,1.13,.12,52},
-        {{5.6,.325,2.45,.65,4.85, .09,.61,3.3,1.0,.30,.440},"SU-57_FELON",1.16,1.19,1.17,1.16,.15,98}
+        {{4.8,10.8,{.295,.288,.282,.277,.273},.28,12.4,4.2,{145000,38000,175000},{185000,62000,235000},.30,.33,.40,1.5},
+         "SU-27_FLANKER", .93,1.00,.91,1.04,.26,64},
+        {{3.55,8.3,{.265,.262,.259,.257,.255},.25,9.6,3.1,{58000,15500,70000},{72000,22000,89000},.32,.35,.42,1.5},
+         "MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30,40},
+        {{4.8,10.8,{.286,.281,.277,.273,.270},.30,12.4,4.1,{168000,41000,198000},{210000,66000,260000},.29,.32,.40,1.5},
+         "SU-30SM_CUSTOM",.98,.97,.94,1.10,.18,90},
+        {{4.85,11.4,{.268,.263,.259,.255,.251},.28,12.9,3.7,{225000,52000,265000},{295000,84000,360000},.31,.34,.41,1.5},
+         "SU-34_FULLBACK",.74,.72,.76,.93,.32,27},
+        {{4.2,11.2,{.280,.276,.272,.268,.265},.35,13.0,4.5,{175000,56000,220000},{230000,92000,300000},.28,.31,.38,1.3},
+         "SU-47_BERKUT",1.05,1.14,.90,1.13,.12,52},
+        {{5.4,9.2,{.298,.292,.287,.282,.278},.25,11.5,1.0,{138000,36000,165000},{182000,56000,225000},.30,.33,.41,1.6},
+         "SU-57_FELON",1.16,1.19,1.17,1.16,.15,98}
     };
     for(const auto &p:presets) if(!std::strcmp(id,p.name)) return &p;
     return nullptr;
@@ -58,26 +66,46 @@ inline double envelope(const Feel &p,double mach)
 struct Balance {
     double cg,pitch,roll,yaw; // fraction MAC, kg m^2
 };
+inline double square(double v){return v*v;}
+inline double cgAt(const Layout &g,double f)
+{
+    if(f<=0)return g.cg[0];
+    if(f>=1)return g.cg[4];
+    const int i=int(f*4);
+    return g.cg[i]+(f*4-i)*(g.cg[i+1]-g.cg[i]);
+}
+// Keep the wing station fixed. Solve the effective fuselage tank position
+// from the specified CG curve, since the approximate tank locations conflict.
+// Return the longitudinal parallel-axis contribution about the combined CG.
+inline double tankShift(const Layout &g,double dry,double fuel,double cg)
+{
+    if(fuel<=0)return 0;
+    const double wing=fuel*g.wingShare,body=fuel-wing;
+    const double dryArm=(g.cg[0]-cg)*g.chord;
+    const double wingArm=g.wingStation-g.leadingEdge-cg*g.chord;
+    const double bodyArm=-(dry*dryArm+wing*wingArm)/body;
+    return dry*square(dryArm)+wing*square(wingArm)+body*square(bodyArm);
+}
 inline Balance balance(const Layout &g,double dry,double capacity,double fuel,double load)
 {
-    // Effective mass groups, symmetric about the centreline. Wing tanks
-    // drain first, then the two fuselage groups drain together.
-    const double body=fuel<.7*capacity ? fuel : .7*capacity;
-    const double wing=fuel-body;
-    const double mid=.5*(g.forward+g.aft);
-    const double loadCG=g.dryCG+.06;
-    const double cg=(dry*g.dryCG+body*mid+wing*g.aft+load*loadCG)/(dry+fuel+load);
-    // Parallel-axis theorem. Accumulate squared distances along each axis.
-    const double x=dry*g.dryX*g.dryX+body*.36+wing*g.wingArm*g.wingArm+load*g.loadArm*g.loadArm;
-    const double y=dry*g.dryY*g.dryY+body*.16+wing*.04+load*.81;
-    const auto offset=[&](double station){double d=(station-cg)*g.chord;return d*d;};
-    const double z=dry*(g.dryZ*g.dryZ+offset(g.dryCG))+
-        .5*body*(offset(g.forward)+offset(g.aft))+wing*offset(g.aft)+load*offset(loadCG);
-    return {cg,y+z,x+y,x+z};
+    const double f=capacity>0 ? (fuel>capacity ? 1 : fuel/capacity) : 0;
+    const double cg=cgAt(g,f),mass=dry+fuel;
+    // Calibrate the distribution within each mass group to both end points.
+    // Avoid counting the longitudinal shift twice at full fuel.
+    const double delta=tankShift(g,dry,fuel,cg)-f*tankShift(g,dry,capacity,g.cg[4]);
+    const double loadOffset=g.cg[0]+.06-cg;
+    const double dz=delta+mass*load/(mass+load)*square(loadOffset*g.chord);
+    const double dx=load*square(g.loadArm),dy=load*.81;
+    return {cg+loadOffset*load/(mass+load),
+        g.empty.pitch+f*(g.full.pitch-g.empty.pitch)+dy+dz,
+        g.empty.roll+f*(g.full.roll-g.empty.roll)+dx+dy,
+        g.empty.yaw+f*(g.full.yaw-g.empty.yaw)+dx+dz};
 }
 inline double margin(const Layout &g,const Balance &b,double mach)
 {
-    return g.subFocus+(g.supFocus-g.subFocus)*smooth((mach-.82)/.43)-b.cg;
+    const double focus=g.low+(g.trans-g.low)*smooth((mach-.5)/.45)
+        +(g.high-g.trans)*smooth((mach-.95)/(g.highMach-.95));
+    return focus-b.cg;
 }
 inline void response(const Feel &p,double dry,double capacity,double fuel,double load,
                      double mach,double stall,double alpha,double stiffness,bool show,

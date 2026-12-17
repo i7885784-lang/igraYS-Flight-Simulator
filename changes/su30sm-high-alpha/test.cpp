@@ -6,14 +6,14 @@
 using namespace Su30HighAlpha;
 double exercise(double speed,double dt,bool release,double flowRate=0,double limit=PositiveLimit,double fuel=7600){
  const auto &jet=*FlightEffects::profile("SU-30SM_CUSTOM");
- const auto inertia=FlightEffects::balance(jet.layout,18400,9400,fuel,0);
+ const auto inertia=FlightEffects::balance(jet.layout,18800,9640,fuel,0);
  Su30Nozzles::State nozzles;double alpha=0,rate=0,peak=0;
  for(int i=0;i<int(18/dt);++i){
   const double stick=release&&i*dt>10?0:1;
   nozzles.update(dt,.9,false,true,speed,alpha,nozzlePitch(speed,alpha,rate-flowRate,stick,limit),0,0,rate,0,0);
   const auto m=nozzles.moment(200000);
   double pitch=acceleration(speed,alpha,rate,stick,0,rate-flowRate,limit),roll=0,yaw=0;
-  FlightEffects::response(jet,18400,9400,fuel,0,speed/340,(alpha-21*Pi/180)/(Pi/12),
+  FlightEffects::response(jet,18800,9640,fuel,0,speed/340,(alpha-21*Pi/180)/(Pi/12),
                           alpha,8,true,pitch,roll,yaw);
   rate+=(pitch-m[0]/inertia.pitch)*dt;
   alpha+=(rate-flowRate)*dt;peak=std::max(peak,alpha);
@@ -23,9 +23,9 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
- for(double fuel:{0.,4700.,9400.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
+ for(double fuel:{0.,4820.,9640.})exercise(166.67,.02,true,0,PositiveLimit,fuel);
  assert(!FlightEffects::profile("OTHER"));
- const double masses[][2]={{14000,8000},{8000,5000},{18400,9400},{22500,12100},{19500,9000},{18500,10300}};
+ const double masses[][2]={{16380,9400},{10900,3500},{18800,9640},{22500,12100},{19500,12000},{18500,11100}};
  int index=0;
  for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
   auto p=FlightEffects::profile(id);
@@ -46,13 +46,23 @@ int main(){
   const auto &g=p->layout;
   auto empty=FlightEffects::balance(g,dry,cap,0,0);
   auto full=FlightEffects::balance(g,dry,cap,cap,0);
-  assert(std::abs(empty.cg-g.dryCG)<1e-10 && full.cg>empty.cg);
-  assert(std::abs(empty.pitch-dry*(g.dryY*g.dryY+g.dryZ*g.dryZ))<1e-6);
+  assert(full.cg<empty.cg);
+  for(int j=0;j<=4;j++){
+   auto b=FlightEffects::balance(g,dry,cap,j*.25*cap,0);
+   assert(std::abs(b.cg-g.cg[j])<1e-10);
+   assert(std::abs(FlightEffects::margin(g,b,.5)+b.cg-g.low)<1e-10);
+   assert(std::abs(FlightEffects::margin(g,b,.95)+b.cg-g.trans)<1e-10);
+   assert(std::abs(FlightEffects::margin(g,b,g.highMach)+b.cg-g.high)<1e-10);
+   if(j==0 || j==4){
+    auto m=j?g.full:g.empty;
+    assert(b.pitch==m.pitch && b.roll==m.roll && b.yaw==m.yaw);
+   }
+  }
   std::cout<<id<<" CG %MAC "<<empty.cg*100<<" -> "<<full.cg*100<<"\n";
   auto prev=empty;
   for(int i=1;i<=100;i++){
    auto now=FlightEffects::balance(g,dry,cap,cap*i/100.,0);
-   assert(now.cg>=prev.cg && now.cg-prev.cg<.003);
+   assert(now.cg<prev.cg && prev.cg-now.cg<.003);
    assert(now.pitch>prev.pitch && now.roll>prev.roll && now.yaw>prev.yaw);
    prev=now;
   }
