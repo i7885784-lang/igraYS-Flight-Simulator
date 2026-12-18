@@ -10,8 +10,11 @@ jobs:
   photos:
     runs-on: windows-2022
     timeout-minutes: 24
+    strategy:
+      matrix:
+        pair: ["Su57 Su27", "MiG29 Su30SM", "Su34 Su47"]
     env:
-      TAG: free-flight-11
+      TAG: free-flight-12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,22 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download free-flight-10 -p FreeFlight_x64.zip
+          gh release download free-flight-11 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for i in {1..40}; do gh run download 50124591465 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..40}; do gh run download 50218700557 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           cp built/ysflight64_gl1.exe runtime/
-          for model in Su57 Su27 MiG29 Su30SM Su34 Su47; do
+          for model in ${{ matrix.pair }}; do
             python changes/free-flight/film.py "$model" "$TAG" "$model"
-            python changes/free-flight/film.py "$model" "$TAG" "$model-rear"
+            ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
+            "$ffmpeg" -loglevel error -framerate 20 -i "screenshots/$TAG/$model-%03d.jpg" -vf "crop=1024:612:0:78,format=yuv420p" -c:v libx264 -crf 16 -movflags +faststart "$model.mp4"
+            test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+            gh release upload "$TAG" "$model.mp4" --clobber
           done
-          cd screenshots/"$TAG"
-          ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
-          "$ffmpeg" -loglevel error -framerate 12 -i Su57-%03d.jpg -framerate 12 -i Su27-%03d.jpg -framerate 12 -i MiG29-%03d.jpg -framerate 12 -i Su30SM-%03d.jpg -framerate 12 -i Su34-%03d.jpg -framerate 12 -i Su47-%03d.jpg -filter_complex "[0:v][1:v][2:v][3:v][4:v][5:v]concat=n=6:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 FreeFlight11.mp4
-          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          gh release upload "$TAG" FreeFlight11.mp4 --clobber
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wing-review
-          path: screenshots/free-flight-11/*.jpg
-          retention-days: 7
