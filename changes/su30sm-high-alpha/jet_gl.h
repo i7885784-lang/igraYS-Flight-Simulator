@@ -149,6 +149,66 @@ struct ExhaustView {
   glDisable(GL_TEXTURE_2D);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
  }
 };
+// Recessed duct. All distances in exit radii. Ring and strut counts
+// are visual approximations, not measured drawings of the engines.
+static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
+                 double radius,double phase,double power,double light,double opacity){
+ struct Detail {int arms,blades; double hub,inner,outer,depth,tint;};
+ static const Detail profiles[]={
+  {12,36,.19,.39,.72,.68,.94},{9,32,.21,.45,.75,.61,.89},
+  {12,36,.18,.40,.73,.68,.98},{10,40,.24,.46,.78,.74,.84},
+  {14,42,.16,.36,.68,.63,1.08},{12,36,.18,.41,.72,.58,1.02}};
+ const Detail &h=profiles[n];
+ const double tau=6.28318530718;
+ auto vertex=[&](double r,double a,double depth,double shade,double ember){
+  double hot=ember*(.10*power*power+.88*light);
+  glColor4d(.96*shade+hot,shade+.38*hot,h.tint*shade+.09*hot,opacity);
+  V v=base+((right*cos(a)+up*sin(a))*r-axis*depth)*radius;
+  glVertex3d(v.x(),v.y(),v.z());
+ };
+ glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+ // Broad, blurred rotor highlights behind fixed flame holders.
+ glBegin(GL_QUAD_STRIP);
+ for(int k=0;k<=h.blades*2;k++){
+  double a=tau*k/(2*h.blades)+phase;
+  double s=.054+(k%2)*(.09-.055*power)+.018*cos(3*a-phase);
+  vertex(h.hub,a,h.depth,s,.35);
+  vertex(.94,a+.16,h.depth,s*.76,.62);
+ }
+ glEnd();
+ auto band=[&](double r,double z,double R,double Z,double s,double e){
+  glBegin(GL_QUAD_STRIP);
+  for(int k=0;k<=48;k++){
+   double a=tau*k/48;
+   double v=s*(.76+.22*sin(a)+.11*cos(2*a));
+   vertex(r,a,z,v,e);vertex(R,a,Z,v,e);
+  }
+  glEnd();
+ };
+ band(0,h.depth-.18,h.hub*.83,h.depth-.10,.14,.12);
+ band(h.hub*.83,h.depth-.10,h.hub,h.depth,.30,.35);
+ band(.94,h.depth,.97,.06,.105,.25);
+ glBegin(GL_QUADS);
+ for(int k=0;k<h.arms;k++){
+  double a=tau*k/h.arms;
+  for(int side=-1;side<=1;side+=2){
+   double w=side*.020;
+   vertex(h.hub,a,h.depth-.09,.26,.4);
+   vertex(.93,a,.35,.23,.5);
+   vertex(.93,a+w,.42,.055,.7);
+   vertex(h.hub,a+4*w,h.depth-.03,.065,.6);
+  }
+ }
+ glEnd();
+ for(double r:{h.inner,h.outer,.915}){
+  double z=.36-.14*r;
+  band(r-.036,z+.08,r-.012,z,.10,.95);
+  band(r-.012,z,r+.012,z,.44,.28);
+  band(r+.012,z,r+.039,z+.08,.19,.72);
+ }
+ glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+}
+
 static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V &eye,
                     double distance,double now,double dt,bool reset,bool cabin){
  int n=jetIndex(p.GetIdentifier());if(n<0)return;
@@ -160,7 +220,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   double target=p.JetRunning(i)?command:0;
   s.hotGas[i]=reset?target:approach(s.hotGas[i],target,dt,.37,.31);
   const double gas=s.hotGas[i];
-  s.jetTravel[i]=reset?i*.83:advanceJet(s.jetTravel[i],dt,j,gas,mach,i);
+  if(reset || p.JetRunning(i) || gas>=.01)s.jetTravel[i]=reset?i*.83:advanceJet(s.jetTravel[i],dt,j,gas,mach,i);
   s.ignition[i]=reset?goal:approach(s.ignition[i],goal,dt,.31,.27);
  }
  if(cabin || distance>1150)return;
@@ -172,7 +232,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
  auto point=[](const V &v){glVertex3d(v.x(),v.y(),v.z());};
  for(int i=0;i<2;i++){
   const double gas=s.hotGas[i];
-  if(!p.JetRunning(i) && gas<.01)continue;
+  const bool stopped=!p.JetRunning(i) && gas<.01;
   glBlendFunc(GL_SRC_ALPHA,GL_ONE);
   const auto lip=FsExhaustProfile::Get(n,i,open);
   const double radius=j.radius*(lip.sx+lip.sy)*.5;
@@ -198,10 +258,15 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   }
   // Recessed flameholder glow, radial bands and scalloping at the lip.
   glDisable(GL_TEXTURE_2D);
+  if(facing>.32 && distance<65){
+   duct(n,base,axis,right,up,radius,s.jetTravel[i]*2.7,gas,brightness,
+        fade((facing-.32)/.43)*(1-fade((distance-40)/25)));
+  }
+  if(stopped)continue;
   if(facing>0 && distance<800){
    const double glow=(brightness+.085*gas*gas)*fade(facing*4);
    // Obscure the visible blades with hot gas deep inside the duct.
-   if(n!=5 && brightness>.005){
+   if(brightness>.005){
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_TRIANGLE_FAN);
     glColor4d(1,.51,.22,brightness*fade(facing)*.86);
