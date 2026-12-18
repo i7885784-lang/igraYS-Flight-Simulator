@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download su30sm-control-base-20261115 -p '*FullSources.zip' -p '*Windows_x64.zip' -D /tmp/flightbase
-          for i in {1..35}; do gh run download 50218700557 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..35}; do gh run download 50219126063 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
       - run: |
           PYTHONPATH=changes/su30sm-nozzle-vector python -c "from prepare import *;source(Path('/tmp/runjet'))"
           python changes/su30sm-high-alpha/patch.py /tmp/runjet/engine
