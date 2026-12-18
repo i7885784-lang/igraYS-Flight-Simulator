@@ -4,7 +4,7 @@ import hashlib, json, re, sys, zipfile
 
 BASE={32:'8d0ca475cefdf07ac96500ba0685bafe7c6585c4d760bd885b3f61dc0cc20d0a',
       64:'dcf6aa2385e7b5d1bd132d562bd66422d7a3663f78597a4d513ef8098325dc07'}
-TAG='free-flight-14'
+TAG='free-flight-15'
 URL='https://github.com/i7885784-lang/igraYS-Flight-Simulator/releases/download/'+TAG+'/'
 # Game balance presets. Upper and lower lift shoulders and full-stick demand.
 CURVES={'su27':(21,-15,24),'mig29':(19,-14,22),'su30sm':(22,-16,24),
@@ -68,17 +68,36 @@ def package(base,bits,exe,out):
             if 'runtime/'+low in old.namelist() and old.read('runtime/'+low)==old.read('runtime/'+main):
                 duplicates[low]=main
         print('Shared geometry',list(duplicates))
+        # Only bundle geometry actually referenced by the six flight profiles.
+        lists={}
+        keep={'aircraft/su27_panel.isp','aircraft/su27cockpit.dnm'}
+        for path in old.namelist():
+            if path.startswith('runtime/aircraft/') and path.endswith('.lst'):
+                rows=[]
+                for line in old.read(path).decode('ascii').splitlines():
+                    parts=line.split()
+                    if not parts or Path(parts[0]).stem not in CURVES:continue
+                    rows.append(line)
+                    keep.update(duplicates.get(item,item) for item in parts)
+                if rows:lists[path[8:]]=('\r\n'.join(rows)+'\r\n').encode()
         for path in old.namelist():
             if path.startswith('README_') and '/' not in path:continue
             assert path.startswith('runtime/') and '..' not in path
             name=path[8:]
             if not name or name.startswith(('rollback-','history/')):continue
             if '/' not in name and not (name.endswith(('_Play.yfs','.script','.bat')) or name in ('20181124','ys_timestamp.txt','ereadme.txt','jreadme.txt','readme.txt')):continue
+            if name.startswith('mission/'):continue  # Legacy scenarios need removed aircraft.
+            if name.startswith('aircraft/') and '-source/' not in name and name not in lists and name not in keep:continue
             if name.startswith('aircraft/') and '-source/' in name:
                 if not Path(name).name.lower().startswith(('license','notice','copying','readme')):continue
             if name==f'Play_Su30SM_{bits}.bat':continue
             if name in duplicates:continue
             data=old.read(path)
+            if name in lists:data=lists[name]
+            if name.endswith(('/flight.cfg','/network.cfg')):
+                data=data.replace(b'"F-18E_SUPERHORNET"',b'"SU-27_FLANKER"').replace(b'"AOMORI"',b'"NORTH_KYUSYU"').replace(b'"MISAWA_RW10"',b'"NAGASAKI_RW32"')
+            if name.endswith('/option.cfg'):
+                data=data.replace(b'LANGUAGE AUTO',b'LANGUAGE "FILE:ru.uitxt"')
             if name.endswith('.lst'):
                 for low,main in duplicates.items():
                     data=data.replace(low.encode(),main.encode())
@@ -90,20 +109,31 @@ def package(base,bits,exe,out):
             if name.startswith('aircraft/') and name.endswith('.dat') and Path(name).stem in CURVES:
                 data=tune(data,Path(name).stem)
             if name.endswith('_Play.yfs'):
+                data=re.sub(rb'(?m)^FIELDNAM \S+',b'FIELDNAM NORTH_KYUSYU',data)
+                data=data.replace(b"ATTITUDE 0deg 0deg 0deg",b"ATTITUDE 40deg 0deg 0deg")
+                data=re.sub(rb'(?m)^AIRPCMND POSITION [^\r\n]+',b'AIRPCMND POSITION 40651.85m 1000m -47787.52m',data)
                 data=re.sub(rb'(?m)^AIRPCMND LOADWEPN [^\n]*\n',b'',data)
             new.writestr(path,data)
+        new.writestr('START.bat',('@echo off\r\ncd /d "%~dp0runtime"\r\nif not exist user mkdir user\r\n'
+            f'start "" {binary} -userdir "%~dp0runtime\\user" -configdir "%~dp0runtime\\config"\r\n').encode('ascii'))
         new.writestr('runtime/humidity.txt',b'78\r\n')
         new.writestr('runtime/sound/sonic.wav',pressure_sound(False))
         new.writestr('runtime/sound/transonic.wav',pressure_sound(True))
         new.writestr('runtime/'+binary,exe)
         new.writestr('runtime/SOURCE_DOWNLOADS.txt',URL+'FreeFlight_Sources.zip\r\n')
-        new.writestr('runtime/START_RU.txt',('Распакуйте всю папку runtime. Запустите Play_ с названием самолёта, например Play_Su27.bat.\r\n'
+        new.writestr('runtime/START_RU.txt',('Распакуйте архив целиком и запустите START.bat. Выберите самолёт и карту, нажмите «Быстрый старт». По умолчанию выбрана карта NORTH_KYUSYU. Для прямого запуска без меню используйте runtime/Play_ с названием самолёта.\r\n'
             'Самолёт уже в воздухе. Стрелки вверх и вниз управляют тангажом, влево и вправо — креном.\r\n'
             'При расходе топлива меняются центровка и инерция по трём осям. При переходе через скорость звука плавно меняется продольная устойчивость. Значения оценочные.\r\n'
             'Y (русская Н) без Ctrl переключает обычное управление и пилотаж с индивидуальным пределом угла атаки в воздухе. Backspace, затем 0 в верхнем ряду отключает автопилот. В ручном полёте автоподруливание отключено.\r\nВидимость конденсата зависит от влажности, скоростного напора и нагрузки на крыло. При резком манёвре пелена может появиться на короткое время. При плавном переходе через скорость звука облако может быть видно примерно 3–5 секунд в достаточно влажном воздухе. Это игровая настройка. Влажность для эффектов задаётся числом от 0 до 100 в humidity.txt до запуска игры. В кабине при переходе через Мах 1 слышен тихий шум. Звуковой удар слышен со стороны при прохождении волны через наблюдателя.\r\n').encode('utf-8-sig'))
     with zipfile.ZipFile(out) as z:
         assert z.testzip() is None
-        assert len([n for n in z.namelist() if n.endswith('.bat')])==6
+        assert len([n for n in z.namelist() if n.startswith('runtime/Play_') and n.endswith('.bat')])==6
+        assert z.read('START.bat')
+        assert {Path(n).stem for n in z.namelist() if n.startswith('runtime/aircraft/') and n.endswith('.dat')}==set(CURVES)
+        assert sum(len(data.splitlines()) for data in lists.values())==6
+        for name in keep:assert z.read('runtime/'+name)
+        for n in z.namelist():
+            if n.endswith('_Play.yfs'):assert b'FIELDNAM NORTH_KYUSYU ' in z.read(n)
         assert len([n for n in z.namelist() if n.endswith('.exe')])==1
         for model in CURVES:
             assert z.read('runtime/aircraft/'+model+'.dnm')

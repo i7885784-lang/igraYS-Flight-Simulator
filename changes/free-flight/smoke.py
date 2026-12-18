@@ -37,6 +37,14 @@ for bat in sorted(rt.glob('Play_*.bat')):
     assert f'FILE:OPEN {model}_Play.yfs' in original and 'WAITFOR:FLYING' in original
     test=root/(model+'.script')
     inspect=bits==64
+    if bits==32:
+        # Exercise the actual main dialog, including a non-default map.
+        index=['Su27','MiG29','Su30SM','Su34','Su47','Su57'].index(model)
+        field='CRESCENT_ISLAND' if model=='Su34' else 'NORTH_KYUSYU'
+        select=f'GUI:SELECTN mainDlg quickAir {index}\n' if index else ''
+        if model=='Su34':select+=f'GUI:SELECT mainDlg quickField {field}\n'
+        original=original.split('FILE:OPEN')[0]+select+'GUI:CLICK mainDlg quickFly\nWAITFOR:FLYING\n'
+        aircraft=(rt/f'{model}_Play.yfs').read_text().split('AIRPLANE ')[1].split()[0]
     if inspect:original+='\nFLIGHTCMD:REPORT\nSLEEP:400\nFLIGHTCMD:REPORT\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*240)
     test.write_text(original+'\n'+('FLIGHTCMD:REPORT\nSLEEP:350\n'*16)+'SLEEP:30000\n')
     profile=root/model
@@ -53,6 +61,9 @@ for bat in sorted(rt.glob('Play_*.bat')):
                 data=log.read_text(errors='replace')
                 times=[float(v) for v in re.findall(r'V7REPORT time=([0-9.]+)',data)]
                 if times and times[-1]>times[0]+.25:
+                    if bits==32:
+                        assert f'QUICKFLIGHT {aircraft} {field}' in data, data[-1200:]
+                        print('MENU',aircraft,field,flush=True)
                     window=focus(game)
                     if inspect:
                         u.SetForegroundWindow(window)

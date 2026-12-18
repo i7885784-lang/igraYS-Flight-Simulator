@@ -18,7 +18,9 @@ scenario=(rt/(model+'_Play.yfs')).read_text()
 scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','280m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 14 2 22 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
+script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 6 1 19 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
+if scene.endswith('Side'):
+ script=script.replace('LABVIEW 6 1 19 0','LABVIEW 90 0 34 0').replace('BTNFUNC:VIEWZOOM\n'*22,'BTNFUNC:VIEWZOOM\n'*20)
 script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
 for i in range(120):
  if i in (30,89):
@@ -45,6 +47,9 @@ try:
   return True
  u.EnumWindows(enum,0);assert wins;window=wins[-1];u.SetWindowLongW(window,-16,0x90000000);u.MoveWindow(window,0,0,1024,768,True);u.SetForegroundWindow(window)
 
+ if scene=='Su27':
+  time.sleep(1.7)
+  ImageGrab.grab(bbox=(0,0,1024,768)).save('Menu15.png')
  wait('Script>>REM START_LIVE')
  time.sleep(.25)
  u.SetForegroundWindow(window)
