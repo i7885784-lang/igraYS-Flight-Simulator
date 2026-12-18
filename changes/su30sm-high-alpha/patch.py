@@ -255,7 +255,7 @@ menu=menu[:a]+'''const wchar_t *aircraft[]={L"Су-27",L"МиГ-29",L"Су-30С�
     }
     AddStaticText(0,FSKEY_NULL,L"Карта",6,1,YSFALSE);
     quickField=AddDropList(MkId("quickField"),FSKEY_NULL,"",maps.GetN(),maps,8,21,24,YSFALSE);
-    quickField->SelectByString("ISLAND_GOURD",YSTRUE);
+    quickField->SelectByString("NORTH_KYUSYU",YSTRUE);
     missionsBtn=AddTextButton(MkId("quickFly"),FSKEY_NULL,FSGUI_PUSHBUTTON,L"Быстрый старт",YSTRUE);
     if(0==maps.GetN())missionsBtn->Disable();
     '''+menu[a:]
