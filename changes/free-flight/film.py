@@ -15,12 +15,15 @@ profile=root/'profiles'/scene
 tail={'Su27':11.4,'MiG29':8.3,'Su30SM':11.6,'Su34':11.5,'Su47':12.6,'Su57':10.9}[model]
 speed=215
 scenario=(rt/(model+'_Play.yfs')).read_text()
-scenario=scenario.replace('180m/s',f'{speed}m/s').replace('CTLTHROT 0.55','CTLTHROT 1.00').replace('CTLABRNR FALSE','CTLABRNR TRUE')
+scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','380m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 90 88 34 0\n'+('BTNFUNC:VIEWZOOM\n'*20)
-script+='BTNFUNC:THROTTLEMAX\nFLIGHTCMD:TESTADVANCE 2.8\nREM START_LIVE\n'
-for i in range(64):
+script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 90 84 34 0\n'+('BTNFUNC:VIEWZOOM\n'*20)
+script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
+for i in range(120):
+ if i in (9,92):
+  gas,ab=('1.0','TRUE') if i==9 else ('0.28','FALSE')
+  script+=f'FLIGHTCMD:AIRCOMMAND $PLAYER CTLTHROT {gas}\nFLIGHTCMD:AIRCOMMAND $PLAYER CTLABRNR {ab}\n'
  script+=f'FLIGHTCMD:TESTADVANCE 0.05\nFLIGHTCMD:MODELCHECK\nREM SNAP{i:03}\nSLEEP:100\n'
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(profile/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
@@ -47,7 +50,7 @@ try:
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
  start=time.monotonic()
- for i in range(64):
+ for i in range(120):
   wait(f'Script>>REM SNAP{i:03}')
   frame=ImageGrab.grab(bbox=(0,0,1024,768))
   frame.save(out/f'{model}-{i:03}.jpg',quality=96)

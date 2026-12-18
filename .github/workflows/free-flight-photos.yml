@@ -27,7 +27,7 @@ jobs:
         run: |
           gh release download free-flight-11 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for i in {1..40}; do gh run download 50218700557 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..40}; do gh run download 50219126063 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           cp built/ysflight64_gl1.exe runtime/
           for model in ${{ matrix.pair }}; do
             python changes/free-flight/film.py "$model" "$TAG" "$model"
