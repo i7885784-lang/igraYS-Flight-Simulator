@@ -25,6 +25,7 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(int i=1;i<=100;i++){double g=i*.01;assert(Wake::heatLevel(g,0,.2,1.22)>Wake::heatLevel(g-.01,0,.2,1.22));assert(Wake::heatLevel(g,1,.2,1.22)>Wake::heatLevel(g,0,.2,1.22));assert(Wake::heatLevel(g,0,.2,1.22)>Wake::heatLevel(g,0,1.3,1.22));}
  for(int i=0;i<6;i++){double gas=0,ab=0,last=0;for(int k=0;k<120;k++){double goal=k<60?1:0;gas=Wake::approach(gas,goal,.05,.37,.31);ab=Wake::approach(ab,goal,.05,.31,.27);double p=Wake::burn(Wake::jet(i),gas,.5,1.22,1,ab).power;assert(k<60?p>=last:p<=last);assert(fabs(p-last)<.3);last=p;}assert(last<.001);}
  for(int i=0;i<6;i++){const auto &j=Wake::jet(i);double x=0;for(int k=0;k<60;k++)x=Wake::advanceJet(x,1./60,j,1,.6,0);assert(x>2 && fabs(x-Wake::advanceJet(0,1,j,1,.6,0))<1e-10);assert(Wake::advanceJet(x,0,j,.9,.4,0)==x);}
  for(int i=0;i<6;i++){const auto &j=Wake::jet(i);assert(Wake::jetIndex(j.id)==i);auto dry=Wake::burn(j,1,1,1,1,0),low=Wake::burn(j,1,.2,1.225,1,1),high=Wake::burn(j,1,1.6,.35,1,1);assert(dry.power==0 && high.power<low.power && high.spacing>low.spacing && high.length>low.length && j.x0*j.x1<0);}

@@ -41,3 +41,11 @@ inline Burn burn(const Jet &j,double throttle,double mach,double density,double 
          sat(j.blue+.26*fast+.17*(1-air))};
 }
 }
+
+namespace Wake {
+// Optical density of the mixing layer, not a physical mass-flow estimate.
+inline double heatLevel(double gas,double reheat,double mach,double density){
+ return (.19+.63*fade(gas)+.18*sat(reheat))*(.4+.6*sat(density/1.225))*
+        (1-.68*fade(mach/1.28));
+}
+}

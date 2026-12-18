@@ -60,6 +60,95 @@ static GLuint filamentMap(){
  glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,256,64,0,GL_ALPHA,GL_UNSIGNED_BYTE,pixels);
  return name;
 }
+// Refract the rendered scene locally. A single reusable 512x512 copy texture
+// serves both engines, with no CPU readback and no full-window render pass.
+struct ExhaustView {
+ GLdouble mv[16],pr[16];GLint vp[4];
+ bool valid=false;
+ bool project(const V &v,double &x,double &y,double &z,double &scale){
+  if(!valid){
+   glGetDoublev(GL_MODELVIEW_MATRIX,mv);glGetDoublev(GL_PROJECTION_MATRIX,pr);
+   glGetIntegerv(GL_VIEWPORT,vp);valid=true;
+  }
+  double a[4],b[4];
+  for(int k=0;k<4;k++)a[k]=mv[k]*v.x()+mv[4+k]*v.y()+mv[8+k]*v.z()+mv[12+k];
+  for(int k=0;k<4;k++)b[k]=pr[k]*a[0]+pr[4+k]*a[1]+pr[8+k]*a[2]+pr[12+k]*a[3];
+  if(b[3]<.1 || fabs(b[2])>b[3])return false;
+  x=vp[0]+vp[2]*.5*(1+b[0]/b[3]);y=vp[1]+vp[3]*.5*(1+b[1]/b[3]);
+  z=b[2]/b[3];scale=fabs(pr[5]/b[3])*vp[3]*.5;
+  return true;
+ }
+ void distort(const V &base,const V &axis,double radius,double length,double heat,
+              double facing,double time,double travel){
+  double x,y,z,s,X,Y,Z,S;
+  if(!project(base,x,y,z,s)||!project(base+axis*length,X,Y,Z,S))return;
+  double r=radius*s,R=radius*S*(1.55+.68*heat);
+  if(r<3 || heat<.01)return;
+  double dx=X-x,dy=Y-y,ll=dx*dx+dy*dy;
+  // Limit cost at extreme zoom. Keep the hottest section near the exit.
+  double border=(std::min)(185.,R+6);
+  int left=int((std::max)(double(vp[0]),(std::min)(x,X)-border));
+  int bottom=int((std::max)(double(vp[1]),(std::min)(y,Y)-border));
+  int w=int((std::min)(double(vp[0]+vp[2]),(std::max)(x,X)+border))-left;
+  int h=int((std::min)(double(vp[1]+vp[3]),(std::max)(y,Y)+border))-bottom;
+  if(w<10||h<10)return;
+  if(w>512){left+=int(sat((x-left-256)/(w-512))*(w-512));w=512;}
+  if(h>512){bottom+=int(sat((y-bottom-256)/(h-512))*(h-512));h=512;}
+  static GLuint tex=0;
+  glEnable(GL_TEXTURE_2D);
+  if(!tex||!glIsTexture(tex)){
+   glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+   glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,512,512,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
+  }else glBindTexture(GL_TEXTURE_2D,tex);
+  glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,left,bottom,w,h);
+  glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+  glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+  glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
+  glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+  const int nx=(std::min)(42,w/9+3),ny=(std::min)(36,h/9+3);
+  double rear=fade((facing-.78)/.21),inv=1/sqrt(ll+1);
+  double amp=(std::min)(5.,r*.068)*heat;
+  struct Vertex {double u,v,x,y,z,alpha;};
+  Vertex rows[2][43];
+  for(int j=0;j<=ny;j++){
+   for(int k=0;k<=nx;k++){
+    double a=double(k)*w/nx,b=double(j)*h/ny;
+    double px=left+a-x,py=bottom+b-y;
+    double t=sat((px*dx+py*dy)/(ll+.001));
+    double ex=px-dx*t,ey=py-dy*t;
+    double width=mix(r,R,t);
+    double edge=fade((std::min)((std::min)(a,w-a),(std::min)(b,h-b))/11.);
+    double mask=edge*fade(1-(ex*ex+ey*ey)/(width*width));
+    mask*=mix(fade(t*9)*(1-fade((t-.35)/.65)),.85,rear);
+    double across=(py*dx-px*dy)*inv/(r+1);
+    double along=(px*dx+py*dy)*inv/(r+1);
+    double n=along*1.65-travel*4.2;
+    double sx=sin(n+across*4.1)+.57*sin(2.4*n-across*6.3+time*3);
+    double sy=cos(n*1.33+across*3.1)+.58*sin(n*2.85+across*4.7);
+    // Head-on, avoid the singular projected centreline.
+    double axial=fade(ll/64.);
+    sx=mix(sin(py*.13+time*12)+.48*cos(px*.31+time*17),sx,axial);
+    sy=mix(cos(px*.15-time*14)+.51*sin(py*.29+time*19),sy,axial);
+    double strength=amp*mask;
+    rows[j%2][k]={(a+sx*strength)/512,(b+sy*strength)/512,
+      2*(left+a-vp[0])/vp[2]-1,2*(bottom+b-vp[1])/vp[3]-1,
+      mix(z,Z,mix(t,.6,rear)),edge*fade(mask*3)*.89};
+   }
+   if(j){
+    glBegin(GL_QUAD_STRIP);
+    for(int k=0;k<=nx;k++)for(int l=j-1;l<=j;l++){
+     const auto &v=rows[l%2][k];
+     glColor4d(1,1,1,v.alpha);glTexCoord2d(v.u,v.v);glVertex3d(v.x,v.y,v.z);
+    }
+    glEnd();
+   }
+  }
+  glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+  glDisable(GL_TEXTURE_2D);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+ }
+};
 static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V &eye,
                     double distance,double now,double dt,bool reset,bool cabin){
  int n=jetIndex(p.GetIdentifier());if(n<0)return;
@@ -75,7 +164,8 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   s.ignition[i]=reset?goal:approach(s.ignition[i],goal,dt,.31,.27);
  }
  if(cabin || distance>1150)return;
- glPushAttrib(GL_TEXTURE_BIT|GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_LIGHTING_BIT);
+ ExhaustView screen;
+ glPushAttrib(GL_TRANSFORM_BIT|GL_TEXTURE_BIT|GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_LIGHTING_BIT);
  glDisable(GL_LIGHTING);glDisable(GL_CULL_FACE);glDisable(GL_ALPHA_TEST);
  glDisable(GL_FOG);glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glShadeModel(GL_SMOOTH);
@@ -101,10 +191,28 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   const double flicker=.96+.025*sin(34*t)+.015*sin(51*t);
   const double brightness=b.power*flicker*(1-fade((distance-800)/350));
   const double facing=axis*view;
+  const double heat=heatLevel(gas,s.ignition[i],mach,rho)*(1-fade((distance-75)/95));
+  if(distance<170 && p.JetRunning(i)){
+   const double depth=j.length*(.34+.48*gas+.18*s.ignition[i]);
+   screen.distort(base+axis*(.17*radius),axis,radius,depth,heat,facing,t,s.jetTravel[i]);
+  }
   // Recessed flameholder glow, radial bands and scalloping at the lip.
   glDisable(GL_TEXTURE_2D);
   if(facing>0 && distance<800){
    const double glow=(brightness+.085*gas*gas)*fade(facing*4);
+   // Obscure the visible blades with hot gas deep inside the duct.
+   if(n!=5 && brightness>.005){
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glBegin(GL_TRIANGLE_FAN);
+    glColor4d(1,.51,.22,brightness*fade(facing)*.86);
+    point(base-axis*(.36*radius));
+    for(int k=0;k<=40;k++){
+     double a=k*6.283185307/40;
+     glColor4d(.89,.22,.11,brightness*fade(facing)*.27);
+     point(base+(right*cos(a)+up*sin(a))*(radius*.96)-axis*(.065*radius));
+    }
+    glEnd();glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+   }
    const int count=distance<100?48:16;
    for(int ring=0;ring<5;ring++){
     glBegin(GL_QUAD_STRIP);
@@ -121,14 +229,13 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
     glEnd();
    }
   }
-  // Faint moving mixing layer on dry power, most visible in dense air.
-  // Alpha noise approximates heat haze on GL1 without framebuffer reads.
-  if(distance<280 && gas>.005){
+  // A subtle colour shift accompanies refraction, including over flat terrain.
+  if(distance<280 && (p.JetRunning(i)||gas>.005)){
    V normal=unit(axis^view);
    glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
    glBindTexture(GL_TEXTURE_2D,filamentMap());
    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-   double haze=gas*(.11+.23*sat(rho/1.225))*(1-.78*s.ignition[i])*
+   double haze=(.15+.85*gas*gas)*(.085+.17*sat(rho/1.225))*(1-.78*s.ignition[i])*
                (1-fade((distance-110)/170))*(1-.48*fade(mach/1.4));
    glBegin(GL_QUAD_STRIP);
    for(int k=0;k<=24;k++){
