@@ -65,7 +65,7 @@ for bat in sorted(rt.glob('Play_*.bat')):
                             text=log.read_text(errors='replace')
                             return [dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in text.splitlines() if line.startswith('MODELCHECK ')]
                         time.sleep(.6)
-                        tap(0x27,.5)
+                        tap(0x27,.95)  # Hold through multiple telemetry samples on slow runners.
                         time.sleep(2)
                         frames=samples()
                         assert frames and max(abs(float(f['aileron'])) for f in frames)>.01,frames[-1:]
