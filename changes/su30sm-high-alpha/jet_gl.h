@@ -147,6 +147,28 @@ struct ExhaustView {
   glDisable(GL_TEXTURE_2D);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
  }
 };
+// A continuous return behind the segmented liner. The two axes already
+// include the current lip scales. Overlap the inside of the petals rather
+// than joining two unrelated polygon tessellations edge to edge.
+// Draw first, with depth testing against the airframe and depth writes off.
+static void ductSeal(const V &base,const V &axis,const V &right,const V &up,
+                     double radius,double opacity){
+ glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+ glBegin(GL_TRIANGLE_FAN);
+ glColor4d(.019,.020,.023,opacity);
+ glVertex3d(base.x()-axis.x()*radius*.83,base.y()-axis.y()*radius*.83,base.z()-axis.z()*radius*.83);
+ for(int k=0;k<=64;k++){
+  const double a=(k%64)*(6.283185307179586/64);
+  const V radial=right*cos(a)+up*sin(a);
+  const V rim=base+(radial*1.105-axis*.082)*radius;
+  double shade=.066+.014*sin(a);
+  glColor4d(shade*.94,shade,shade*1.07,opacity);
+  glVertex3d(rim.x(),rim.y(),rim.z());
+ }
+ glEnd();
+ glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+}
+
 // Recessed duct. All distances in exit radii. Ring and strut counts
 // are visual approximations, not measured drawings of the engines.
 static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
@@ -202,11 +224,13 @@ static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
    double lo=j?a+.87*(b-a):a,hi=j?b:a+.87*(b-a);
    double v=s*(j?.35:1);
    vertex(r,lo,z,.034,.76);vertex(r,hi,z,.033,.69);
-   vertex(1.002,hi,.045,v*.71,.035);vertex(1.002,lo,.045,v,.045);
+   vertex(1.024,hi,.012,v*.71,.035);vertex(1.024,lo,.012,v,.045);
   }
  }
  glEnd();
  band(r-.012,z-.02,r+.029,z-.055,.185,.64);
+ // Cover the outer chord of every panel, including the 24-panel liners.
+ band(.996,.036,1.036,.009,.112,.04);
  band(.91,.093,.929,.067,.08,.08);
  glBegin(GL_QUADS);
  for(int k=0;k<h.arms;k++){
@@ -279,9 +303,12 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   }
   // Recessed flameholder glow, radial bands and scalloping at the lip.
   glDisable(GL_TEXTURE_2D);
-  if(facing>.32 && distance<65){
-   duct(n,base,axis,right*(j.radius*lip.sx/radius),up*(j.radius*lip.sy/radius),radius,s.jetTravel[i]*2.7,gas,brightness,
-        fade((facing-.32)/.43)*(1-fade((distance-40)/25)));
+  if(facing>.18 && distance<120){
+   const V rx=right*(j.radius*lip.sx/radius),ry=up*(j.radius*lip.sy/radius);
+   ductSeal(base,axis,rx,ry,radius,fade((facing-.18)/.27)*(1-fade((distance-80)/40)));
+   if(facing>.32 && distance<65)
+    duct(n,base,axis,rx,ry,radius,s.jetTravel[i]*2.7,gas,brightness,
+         fade((facing-.32)/.43)*(1-fade((distance-40)/25)));
   }
   if(stopped)continue;
   if(facing>0 && distance<800){
