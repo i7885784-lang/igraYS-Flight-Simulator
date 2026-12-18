@@ -18,7 +18,7 @@ scenario=(rt/(model+'_Play.yfs')).read_text()
 scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','280m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 10 2 22 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
+script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 14 2 22 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
 script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
 for i in range(120):
  if i in (30,89):

@@ -14,7 +14,7 @@ jobs:
       matrix:
         pair: [Su57, Su27, MiG29, Su30SM, Su34, Su47]
     env:
-      TAG: free-flight-13
+      TAG: free-flight-14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,14 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download free-flight-12 -p FreeFlight_x64.zip
+          gh release download free-flight-13 -p FreeFlight_x64.zip
           python -m zipfile -e FreeFlight_x64.zip .
-          for i in {1..40}; do gh run download 50229285854 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..55}; do gh run download 50321211095 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           cp built/ysflight64_gl1.exe runtime/
           for model in ${{ matrix.pair }}; do
             python changes/free-flight/film.py "$model" "$TAG" "$model"
             ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
-            "$ffmpeg" -loglevel error -framerate 14 -i "screenshots/$TAG/$model-%03d.jpg" -vf "crop=1024:612:0:78,format=yuv420p" -c:v libx264 -crf 14 -movflags +faststart "$model.mp4"
+            "$ffmpeg" -loglevel error -framerate 14 -i "screenshots/$TAG/$model-%03d.jpg" -vf "crop=1024:612:0:78,format=yuv420p" -c:v libx264 -crf 23 -preset slow -x264-params aq-mode=3 -maxrate 845k -bufsize 750k -movflags +faststart "$model.mp4"
             test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
             gh release upload "$TAG" "$model.mp4" --clobber
           done
