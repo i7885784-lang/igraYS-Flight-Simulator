@@ -13,18 +13,18 @@ scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 tail={'Su27':11.4,'MiG29':8.3,'Su30SM':11.6,'Su34':11.5,'Su47':12.6,'Su57':10.9}[model]
-speed=215
+speed=135
 scenario=(rt/(model+'_Play.yfs')).read_text()
-scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','380m')
+scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','280m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 90 80 34 0\n'+('BTNFUNC:VIEWZOOM\n'*20)
+script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 16 3 28 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
 script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
 for i in range(120):
- if i in (9,92):
-  button='THROTTLEMAX' if i==9 else 'THROTTLEIDLE'
+ if i in (30,89):
+  button='THROTTLEMAX' if i==30 else 'THROTTLEIDLE'
   script+=f'BTNFUNC:{button}\nBTNFUNC:PAUSESIMULATION\nBTNFUNC:PAUSESIMULATION\n'
- script+=f'FLIGHTCMD:TESTADVANCE 0.05\nFLIGHTCMD:MODELCHECK\nREM SNAP{i:03}\nSLEEP:100\n'
+ script+=f'FLIGHTCMD:TESTADVANCE 0.075\nFLIGHTCMD:MODELCHECK\nREM SNAP{i:03}\nSLEEP:100\n'
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(profile/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
 def wait(needle,timeout=100):

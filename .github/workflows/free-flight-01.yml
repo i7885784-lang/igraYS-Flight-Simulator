@@ -27,10 +27,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          test "$(gh run view 50219126063 --json headSha --jq .headSha)" = b452f6b156437ed05a215262eff5202ba9a52192
+          test "$(gh run view 50228357702 --json headSha --jq .headSha)" = 50b277bccfe8a060a5b2e12cc4a0b994fd2f26bb
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_${{ matrix.arch }}.zip
           for i in {1..32}; do
-            if gh run download 50219126063 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
+            if gh run download 50228357702 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
             sleep 15
           done
           test -f built/build-info.json
@@ -41,6 +41,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh release view free-flight-12 --json isDraft --jq .isDraft)" = true || exit 1
+          test "$(gh release view free-flight-13 --json isDraft --jq .isDraft)" = true || exit 1
           sha256sum FreeFlight_${{ matrix.arch }}.zip
-          gh release upload free-flight-12 FreeFlight_${{ matrix.arch }}.zip --clobber
+          gh release upload free-flight-13 FreeFlight_${{ matrix.arch }}.zip --clobber
