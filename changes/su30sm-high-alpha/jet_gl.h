@@ -64,12 +64,15 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
                     double distance,double now,double dt,bool reset,bool cabin){
  int n=jetIndex(p.GetIdentifier());if(n<0)return;
  const auto &j=jet(n);
- const double gas=sat(p.GetThrottle()),open=sat(p.GetNozzleOpening());
+ const double command=sat(p.GetThrottle()),open=sat(p.GetNozzleOpening());
  const double mach=p.GetMach(),rho=FsGetAirDensity(f.p.y());
  for(int i=0;i<2;i++){
   const double goal=p.JetRunning(i) && p.GetAfterBurner()==YSTRUE ? 1:0;
+  double target=p.JetRunning(i)?command:0;
+  s.hotGas[i]=reset?target:approach(s.hotGas[i],target,dt,.37,.31);
+  const double gas=s.hotGas[i];
   s.jetTravel[i]=reset?i*.83:advanceJet(s.jetTravel[i],dt,j,gas,mach,i);
-  s.ignition[i]=reset?goal:approach(s.ignition[i],goal,dt,.18,.085);
+  s.ignition[i]=reset?goal:approach(s.ignition[i],goal,dt,.31,.27);
  }
  if(cabin || distance>1150)return;
  glPushAttrib(GL_TEXTURE_BIT|GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_LIGHTING_BIT);
@@ -78,7 +81,9 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glShadeModel(GL_SMOOTH);
  auto point=[](const V &v){glVertex3d(v.x(),v.y(),v.z());};
  for(int i=0;i<2;i++){
-  if(!p.JetRunning(i))continue;
+  const double gas=s.hotGas[i];
+  if(!p.JetRunning(i) && gas<.01)continue;
+  glBlendFunc(GL_SRC_ALPHA,GL_ONE);
   const auto lip=FsExhaustProfile::Get(n,i,open);
   const double radius=j.radius*(lip.sx+lip.sy)*.5;
   V axis=-f.z;
@@ -115,6 +120,26 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
     }
     glEnd();
    }
+  }
+  // Faint moving mixing layer on dry power, most visible in dense air.
+  // Alpha noise approximates heat haze on GL1 without framebuffer reads.
+  if(distance<280 && gas>.005){
+   V normal=unit(axis^view);
+   glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+   glBindTexture(GL_TEXTURE_2D,filamentMap());
+   glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+   double haze=gas*(.11+.23*sat(rho/1.225))*(1-.78*s.ignition[i])*
+               (1-fade((distance-110)/170))*(1-.48*fade(mach/1.4));
+   glBegin(GL_QUAD_STRIP);
+   for(int k=0;k<=24;k++){
+    double u=k/24.,v=u-.76*s.jetTravel[i];
+    double r=radius*(1+u*(.65+j.fan)+.10*sin(v*19));
+    V center=base+axis*(u*j.length*(.23+.6*gas))+normal*(u*radius*.18*sin(v*16));
+    glColor4d(.72,.68,.65,haze*fade(u*15)*(1-fade(u)));
+    glTexCoord2d(v*.52,0);point(center-normal*r);
+    glTexCoord2d(v*.52,1);point(center+normal*r);
+   }
+   glEnd();
   }
   if(brightness<.005)continue;
   const double side=sqrt(sat(1-facing*facing));

@@ -33,7 +33,7 @@ inline Burn burn(const Jet &j,double throttle,double mach,double density,double 
  // Game approximation: expansion in thin air, entrainment and reduced
  // apparent contrast at speed. No velocity threshold can ignite reheat.
  double air=sat(density/1.225),fast=fade(mach/1.65),hot=sat(reheat);
- double p=hot*fade((throttle-.68)/.32);
+ double p=hot*fade(throttle)*(.18+.82*fade((throttle-.42)/.58));
  double expansion=(1-air)*.34+.17*fast;
  return {j.length*(.7+.3*opening)*(.42+.58*sqrt(p))*(1+expansion),
          j.spacing*(.68+.32*opening)*(1+expansion),
