@@ -15,7 +15,7 @@ jobs:
       matrix:
         pair: [Su57, Su27, MiG29, Su30SM, Su34, Su47]
     env:
-      TAG: free-flight-15
+      TAG: free-flight-16
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,12 +27,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-          for i in {1..55}; do gh run download 50360524416 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..55}; do gh run download 50368347398 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           python changes/free-flight/package.py 64
           python -m zipfile -e FreeFlight_x64.zip .
           for model in ${{ matrix.pair }}; do
             python changes/free-flight/film.py "$model" "$TAG" "$model"
-            if test -f Menu15.png; then gh release upload "$TAG" Menu15.png --clobber; fi
+            if test -f Menu16.png; then gh release upload "$TAG" Menu16.png --clobber; fi
             python changes/free-flight/film.py "$model" Side "${model}Side"
             ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
             "$ffmpeg" -loglevel error -framerate 14 -i "screenshots/$TAG/$model-%03d.jpg" -framerate 14 -i "screenshots/Side/$model-%03d.jpg" -filter_complex "[0:v]crop=1024:348:0:210[back];[1:v]crop=1024:348:0:210[side];[back][side]vstack,format=yuv420p" -c:v libx264 -crf 18 -preset fast -movflags +faststart "$model.mp4"

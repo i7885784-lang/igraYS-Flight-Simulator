@@ -12,15 +12,19 @@ out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
-tail={'Su27':11.4,'MiG29':8.3,'Su30SM':11.6,'Su34':11.5,'Su47':12.6,'Su57':10.9}[model]
+x,y,tail={'Su27':(-1.263,-.191,9.182),'MiG29':(-.957,-.176,6.635),
+          'Su30SM':(1.19,-.50,9.641),'Su34':(1.192,-.484,8.867),
+          'Su47':(.796,-.377,10.064),'Su57':(-1.394,.120,8.666)}[model]
+close=scene.endswith('Side')
+aim=x if close else 0
+angle='17 4 13' if close else '0 0 17'
+zoom=26 if close else 23
 speed=135
 scenario=(rt/(model+'_Play.yfs')).read_text()
-scenario=scenario.replace('180m/s',f'{speed}m/s').replace('1000m','280m')
+scenario=scenario.replace('ATTITUDE 40deg','ATTITUDE 0deg').replace('180m/s',f'{speed}m/s').replace('1000m','280m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM 0 0 -{tail}\nFLIGHTCMD:LABVIEW 6 1 19 0\n'+('BTNFUNC:VIEWZOOM\n'*22)
-if scene.endswith('Side'):
- script=script.replace('LABVIEW 6 1 19 0','LABVIEW 90 0 34 0').replace('BTNFUNC:VIEWZOOM\n'*22,'BTNFUNC:VIEWZOOM\n'*20)
+script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM {aim} {y} -{tail}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
 script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
 for i in range(120):
  if i in (30,89):
@@ -49,7 +53,7 @@ try:
 
  if scene=='Su27':
   time.sleep(1.7)
-  ImageGrab.grab(bbox=(0,0,1024,768)).save('Menu15.png')
+  ImageGrab.grab(bbox=(0,0,1024,768)).save('Menu16.png')
  wait('Script>>REM START_LIVE')
  time.sleep(.25)
  u.SetForegroundWindow(window)
