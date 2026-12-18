@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 24
     strategy:
       matrix:
-        pair: ["Su57 Su27", "MiG29 Su30SM", "Su34 Su47"]
+        pair: [Su57, Su27, MiG29, Su30SM, Su34, Su47]
     env:
       TAG: free-flight-12
     steps:
