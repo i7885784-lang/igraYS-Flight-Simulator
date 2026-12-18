@@ -234,3 +234,71 @@ patch(cpp,anchor,'''#if defined(_WIN32) || defined(FF_WAKE_TEST)
 '''+anchor)
 anchor='   for(int c=114;c<=115;++c)'
 patch(cpp,anchor,'#endif\n'+anchor)
+
+# Main menu, shared by both Windows builds.
+gui='YSFLIGHT/src/gui/fsmenu'
+patch(gui+'.h','FsGuiDropList *languageChoice;', 'FsGuiDropList *languageChoice,*quickAir,*quickField;')
+menu=(root/(gui+'.cpp')).read_text()
+a=menu.index('missionsBtn=AddTextButton(MkId("straightTest")')
+b=menu.index('controlsBtn=AddTextButton',a)
+menu=menu[:a]+menu[b:]
+a=menu.index('statusMsg=AddStaticText',menu.index('void FsGuiMainDialog::Make('))
+menu=menu[:a]+'''const wchar_t *aircraft[]={L"Су-27",L"МиГ-29",L"Су-30СМ",L"Су-34",L"Су-47",L"Су-57"};
+    quickAir=AddDropList(MkId("quickAir"),FSKEY_NULL,L"Самолёт",6,aircraft,6,11,11,YSTRUE);
+    quickAir->Select(0);
+    YsArray<const char *> maps;
+    auto world=runLoop->GetWorld();
+    for(int i=0; ; ++i){
+        auto name=world->GetFieldTemplateName(i);
+        if(!name)break;
+        maps.Append(name);
+    }
+    AddStaticText(0,FSKEY_NULL,L"Карта",6,1,YSFALSE);
+    quickField=AddDropList(MkId("quickField"),FSKEY_NULL,"",maps.GetN(),maps,8,21,24,YSFALSE);
+    quickField->SelectByString("ISLAND_GOURD",YSTRUE);
+    missionsBtn=AddTextButton(MkId("quickFly"),FSKEY_NULL,FSGUI_PUSHBUTTON,L"Быстрый старт",YSTRUE);
+    if(0==maps.GetN())missionsBtn->Disable();
+    '''+menu[a:]
+a=menu.index(' if(btn->GetIdent()==FindIdent("su27Preview")')
+b=menu.index('    else if(btn==controlsBtn)',a)
+menu=menu[:a]+'''    if(btn==missionsBtn)
+    {
+        static const char *types[]={"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM",
+                                    "SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"};
+        const int id=quickAir->GetSelection();
+        auto world=runLoop->GetWorld();
+        YsString field;
+        if(id<0 || id>=6 || YSOK!=quickField->GetSelectedString(field))return;
+        if(!runLoop->SavePendingFlightHistory())return;
+        FsFlightConfig cfg;
+        cfg.Load(FsGetConfigFile());
+        FsNewFlightDialogInfo info;
+        info.SetFromConfig(world,cfg);
+        info.fieldName=field;
+        info.playerAirInfo.typeName=types[id];
+        info.playerAirInfo.weaponConfig.CleanUp();
+        info.playerAirInfo.fuel=50;
+        for(auto &wing:info.wingman)wing=YSFALSE;
+        info.addComputerAircraft=YSFALSE;
+        info.groupAirStart=info.groupFormation=info.groupMission=YSFALSE;
+        info.customStart=YSTRUE;
+        info.customStartHeight=1000.0;
+        info.customStartPosition=YsOrigin();
+        info.customStartHeading=0.0;
+        YsString start;
+        FsStartPosInfo spawn;
+        YsAtt3 att;
+        if(YSOK==world->GetFieldStartPositionName(start,field,0) &&
+           YSOK==world->GetStartPositionInfo(spawn,field,start) &&
+           YSOK==spawn.InterpretPosition(info.customStartPosition,att)){
+            info.playerAirInfo.startPos=start;
+            info.customStartHeading=-YsRadToDeg(att.h());
+        }
+        printf("QUICKFLIGHT %s %s\\n",types[id],field.Txt());
+        info.flyImmediately=YSTRUE;
+        canvas->Sim_CreateFlight_Create(info);
+        return;
+    }
+'''+menu[b:]
+patch(gui+'.h','*missionsBtn;','*quickFlyBtn;')
+put(gui+'.cpp',menu.replace('missionsBtn','quickFlyBtn'))

@@ -162,11 +162,14 @@ static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
   {12,24,.155,.61,.65,.29,.51,1.02}};
  const Detail &h=profiles[n];
  const double tau=6.28318530718;
- const double z=h.depth,r=h.throat;
+ const double z=h.depth,r=h.throat*1.065;
  auto vertex=[&](double rad,double a,double depth,double shade,double ember){
   double hot=ember*(.024*power*power+.43*light);
   glColor4d(.98*shade+hot,shade+.38*hot,h.steel*shade+.14*hot,opacity);
-  V v=base+((right*cos(a)+up*sin(a))*rad-axis*depth)*radius;
+  // Meet the moving lip at its real X/Y radii. Enlarge only the
+  // recessed assembly further, with a continuous join to the liner.
+  double scale=rad>=r?1.0:1.0+.065*(1-fade((rad-h.throat*.87)/(.195*h.throat)));
+  V v=base+((right*cos(a)+up*sin(a))*(rad*scale)-axis*depth)*radius;
   glVertex3d(v.x(),v.y(),v.z());
  };
  glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
@@ -199,7 +202,7 @@ static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
    double lo=j?a+.87*(b-a):a,hi=j?b:a+.87*(b-a);
    double v=s*(j?.35:1);
    vertex(r,lo,z,.034,.76);vertex(r,hi,z,.033,.69);
-   vertex(.96,hi,.045,v*.71,.035);vertex(.96,lo,.045,v,.045);
+   vertex(1.002,hi,.045,v*.71,.035);vertex(1.002,lo,.045,v,.045);
   }
  }
  glEnd();
@@ -277,7 +280,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   // Recessed flameholder glow, radial bands and scalloping at the lip.
   glDisable(GL_TEXTURE_2D);
   if(facing>.32 && distance<65){
-   duct(n,base,axis,right,up,radius,s.jetTravel[i]*2.7,gas,brightness,
+   duct(n,base,axis,right*(j.radius*lip.sx/radius),up*(j.radius*lip.sy/radius),radius,s.jetTravel[i]*2.7,gas,brightness,
         fade((facing-.32)/.43)*(1-fade((distance-40)/25)));
   }
   if(stopped)continue;
@@ -343,7 +346,11 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   for(int k=0;k<=steps;k++){
    double u=double(k)/steps, adv=u-travel;
    double pulse=.57*sin(13*adv)+.30*sin(23*adv+1.4)+.13*sin(42*adv);
-   double r=radius*(1+((j.fan-1)*1.6+b.spread)*fade(u*2)+.04*cos(6.2831853*len*u/b.spacing)+.115*u*pulse);
+   // Expansion near the exit, then a fading luminous core. The outer
+   // mixing layer can spread without turning the flame into a trumpet.
+   double expansion=.30*(j.fan-1)+.46*b.spread;
+   double r=radius*(1+expansion*fade(u*3.4)+.048*cos(6.2831853*len*u/b.spacing)
+                     +.052*u*pulse)*(1-.35*fade((u-.39)/.61));
    strip[k]={base+axis*(len*u)+width*(radius*u*u*.19*sin(18*adv))+cross*(radius*u*u*.15*pulse),r,pulse};
   }
   for(int layer=-1;layer<(distance<260?4:2);layer++){
@@ -360,7 +367,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
     double cool=b.cool*(1-.62*fade((u-.14)/.7));
     if(jets){
      bool outer=layer==3;
-     r=slice.width*(outer?1.09+.66*u:j.core);
+     r=slice.width*(outer?1.055+.16*u:j.core);
      double drift=outer?.79:1.06;
      tex=(u-drift*travel)*.5+(outer?.37:0);
      alpha*=fade(u*15)*(.78+.36*slice.pulse);
