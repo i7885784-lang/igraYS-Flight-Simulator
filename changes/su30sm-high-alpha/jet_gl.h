@@ -24,14 +24,12 @@ static GLuint cellMap(bool veil){
   if(veil){
    // Airglow attenuates background colour before the additive highlights.
    // Preserve the soft rim on both light sky and saturated terrain.
-   dst[0]=255*sat(.89+.24*b);
-   dst[1]=255*sat(.29+.29*b+.04*cos(phase));
-   dst[2]=255*sat(.27+.6*v+.12*cos(phase));
+   // Neutral intensity maps let each engine supply its own spectrum.
+   dst[0]=dst[1]=dst[2]=255*sat(.89+.24*b);
    dst[3]=255*sat(1.48*a+.48*b)*fade((1-v)*5);
    continue;
   }
-  dst[0]=255*sat(a+b);dst[1]=255*sat(.44*a+.84*b);
-  dst[2]=255*sat(.59*a+.35*b);dst[3]=255*fade((1-v)*5);
+  dst[0]=dst[1]=dst[2]=255*sat(.72*a+.89*b);dst[3]=255*fade((1-v)*5);
  }
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
@@ -153,58 +151,78 @@ struct ExhaustView {
 // are visual approximations, not measured drawings of the engines.
 static void duct(int n,const V &base,const V &axis,const V &right,const V &up,
                  double radius,double phase,double power,double light,double opacity){
- struct Detail {int arms,blades; double hub,inner,outer,depth,tint;};
+ // Stylised rear views in model order. The liner hides most of the turbine.
+ struct Detail {int arms,panels; double hub,throat,depth,inner,outer,steel;};
  static const Detail profiles[]={
-  {12,36,.19,.39,.72,.68,.94},{9,32,.21,.45,.75,.61,.89},
-  {12,36,.18,.40,.73,.68,.98},{10,40,.24,.46,.78,.74,.84},
-  {14,42,.16,.36,.68,.63,1.08},{12,36,.18,.41,.72,.58,1.02}};
+  {10,24,.175,.58,.68,.32,.49,.93}, // AL-31F
+  {16,24,.115,.54,.58,0,.43,.78},   // RD-33
+  {12,24,.19,.53,.74,0,.42,.90},    // Su-34
+  { 3,28,.125,.51,.73,.26,.41,.81}, // D-30 family approximation
+  { 8,32,.21,.65,.66,.37,0,1.10},   // AL-41F1
+  {12,24,.155,.61,.65,.29,.51,1.02}};
  const Detail &h=profiles[n];
  const double tau=6.28318530718;
- auto vertex=[&](double r,double a,double depth,double shade,double ember){
-  double hot=ember*(.10*power*power+.88*light);
-  glColor4d(.96*shade+hot,shade+.38*hot,h.tint*shade+.09*hot,opacity);
-  V v=base+((right*cos(a)+up*sin(a))*r-axis*depth)*radius;
+ const double z=h.depth,r=h.throat;
+ auto vertex=[&](double rad,double a,double depth,double shade,double ember){
+  double hot=ember*(.024*power*power+.43*light);
+  glColor4d(.98*shade+hot,shade+.38*hot,h.steel*shade+.14*hot,opacity);
+  V v=base+((right*cos(a)+up*sin(a))*rad-axis*depth)*radius;
   glVertex3d(v.x(),v.y(),v.z());
  };
  glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
- // Broad, blurred rotor highlights behind fixed flame holders.
+ // Shadowed rotating highlights deep behind the stationary supports.
  glBegin(GL_QUAD_STRIP);
- for(int k=0;k<=h.blades*2;k++){
-  double a=tau*k/(2*h.blades)+phase;
-  double s=.054+(k%2)*(.09-.055*power)+.018*cos(3*a-phase);
-  vertex(h.hub,a,h.depth,s,.35);
-  vertex(.94,a+.16,h.depth,s*.76,.62);
+ for(int k=0;k<=64;k++){
+  double a=tau*k/64;
+  double s=.046+.014*sin(3*a-phase)+.012*cos(26*a-3*phase);
+  vertex(h.hub,a,z,s,.45);
+  vertex(r,a,z,s*.68,.66);
  }
  glEnd();
- auto band=[&](double r,double z,double R,double Z,double s,double e){
+ auto band=[&](double a,double b,double c,double d,double shade,double e){
   glBegin(GL_QUAD_STRIP);
   for(int k=0;k<=48;k++){
-   double a=tau*k/48;
-   double v=s*(.76+.22*sin(a)+.11*cos(2*a));
-   vertex(r,a,z,v,e);vertex(R,a,Z,v,e);
+   double t=tau*k/48;
+   double v=shade*(.69+.27*sin(t)+.14*cos(3*t));
+   vertex(a,t,b,v,e);vertex(c,t,d,v*.77,e);
   }
   glEnd();
  };
- band(0,h.depth-.18,h.hub*.83,h.depth-.10,.14,.12);
- band(h.hub*.83,h.depth-.10,h.hub,h.depth,.30,.35);
- band(.94,h.depth,.97,.06,.105,.25);
+ band(0,z-.12,h.hub*.90,z-.08,n==1?.36:.105,.08);
+ band(h.hub*.90,z-.08,h.hub,z,.21,.17);
+ // Corrugated, overlapping heat shields taper down to the combustion duct.
  glBegin(GL_QUADS);
- for(int k=0;k<h.arms;k++){
-  double a=tau*k/h.arms;
-  for(int side=-1;side<=1;side+=2){
-   double w=side*.020;
-   vertex(h.hub,a,h.depth-.09,.26,.4);
-   vertex(.93,a,.35,.23,.5);
-   vertex(.93,a+w,.42,.055,.7);
-   vertex(h.hub,a+4*w,h.depth-.03,.065,.6);
+ for(int k=0;k<h.panels;k++){
+  double a=tau*k/h.panels,b=tau*(k+1)/h.panels;
+  double s=(.175+.06*sin(a)+.045*cos(3*a)+.019*sin(41*k+n))*(n==4?.78:1);
+  for(int j=0;j<2;j++){
+   double lo=j?a+.87*(b-a):a,hi=j?b:a+.87*(b-a);
+   double v=s*(j?.35:1);
+   vertex(r,lo,z,.034,.76);vertex(r,hi,z,.033,.69);
+   vertex(.96,hi,.045,v*.71,.035);vertex(.96,lo,.045,v,.045);
   }
  }
  glEnd();
- for(double r:{h.inner,h.outer,.915}){
-  double z=.36-.14*r;
-  band(r-.036,z+.08,r-.012,z,.10,.95);
-  band(r-.012,z,r+.012,z,.44,.28);
-  band(r+.012,z,r+.039,z+.08,.19,.72);
+ band(r-.012,z-.02,r+.029,z-.055,.185,.64);
+ band(.91,.093,.929,.067,.08,.08);
+ glBegin(GL_QUADS);
+ for(int k=0;k<h.arms;k++){
+  double a=tau*k/h.arms;
+  double start=n==4?h.inner-.02:h.hub;
+  if(n==2)start=h.outer-.05;
+  for(int side=-1;side<=1;side+=2){
+   double w=side*(n==1?.046:n==3?.069:.025);
+   double s=(n==1?.35:n==3?.32:.18)*(.84+.16*sin(a));
+   vertex(start,a,z-.09,s,.38);vertex(r,a,z-.08,s*.86,.52);
+   vertex(r,a+w,z-.01,.048,.8);vertex(start,a+w*r/start,z-.02,.055,.69);
+  }
+ }
+ glEnd();
+ for(double rad:{h.inner,h.outer})if(rad>0){
+  double w=n==3?.027:.016;
+  band(rad-w,z-.04,rad,z-.12,.105,.85);
+  band(rad,z-.12,rad+w,z-.11,n==3?.37:.25,.3);
+  band(rad+w,z-.11,rad+w*1.6,z-.045,.126,.68);
  }
  glBlendFunc(GL_SRC_ALPHA,GL_ONE);
 }
@@ -264,34 +282,32 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   }
   if(stopped)continue;
   if(facing>0 && distance<800){
-   const double glow=(brightness+.085*gas*gas)*fade(facing*4);
-   // Obscure the visible blades with hot gas deep inside the duct.
-   if(brightness>.005){
+   // Hot centre and cooler shear layer. Vary the boundary by azimuth,
+   // so it does not trace a set of bright concentric mechanical rings.
+   if(brightness>.002){
+    const double c=b.cool;
+    const double glow=brightness*fade(facing*2.7);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    glBegin(GL_TRIANGLE_FAN);
-    glColor4d(1,.51,.22,brightness*fade(facing)*.86);
-    point(base-axis*(.36*radius));
-    for(int k=0;k<=40;k++){
-     double a=k*6.283185307/40;
-     glColor4d(.89,.22,.11,brightness*fade(facing)*.27);
-     point(base+(right*cos(a)+up*sin(a))*(radius*.96)-axis*(.065*radius));
-    }
-    glEnd();glBlendFunc(GL_SRC_ALPHA,GL_ONE);
-   }
-   const int count=distance<100?48:16;
-   for(int ring=0;ring<5;ring++){
-    glBegin(GL_QUAD_STRIP);
-    for(int k=0;k<=count;k++){
-     double a=k*6.283185307/count;
-     V spoke=right*cos(a)+up*sin(a);
-     for(int q=ring;q<=ring+1;q++){
-      const double radii[]={0,.33,.51,.73,.92,1.04},light[]={.23,.86,.46,1,.52,0};
-      double pulse=light[q]*(.9+.10*cos((n==3?10:12)*a)+.045*sin(5*a+18*t));
-      glColor4d(1,.31+.36*pulse,.08+b.cool*.35,glow*pulse);
-      point(base+spoke*(radius*radii[q])-axis*(radius*(1-radii[q])*.43));
+    const int count=distance<100?40:16;
+    for(int k=0;k<4;k++){
+     glBegin(GL_QUAD_STRIP);
+     for(int m=0;m<=count;m++){
+      double a=6.283185307*m/count;
+      V spoke=right*cos(a)+up*sin(a);
+      double wave=.58*sin(5*a+11*t)+.42*cos(9*a-16*t);
+      for(int q=k;q<=k+1;q++){
+       const double rad[]={0,.29,.51,.78,.97},alpha[]={.86,.97,.94,.79,.06};
+       double r=rad[q]*(1+.105*wave*(q==4?0:1));
+       double cold=c*fade((r+.11*wave-.09)/.54);
+       double l=.94+.06*wave*r;
+       glColor4d(l*(1-.83*cold),l*(.41+.30*(1-r)-.19*cold),
+                 l*(.12+.23*(1-r)+.84*cold),glow*alpha[q]);
+       point(base+spoke*(radius*r)-axis*(radius*(.37-.32*r)));
+      }
      }
+     glEnd();
     }
-    glEnd();
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
    }
   }
   // A subtle colour shift accompanies refraction, including over flat terrain.
@@ -341,19 +357,20 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
     double r=slice.width*(layer==1?j.core:1.30);
     double alpha=brightness*j.contrast*(.28+.72*side)*(1-fade((u-.08)/.92));
     double tex=phase;
+    double cool=b.cool*(1-.62*fade((u-.14)/.7));
     if(jets){
      bool outer=layer==3;
      r=slice.width*(outer?1.09+.66*u:j.core);
      double drift=outer?.79:1.06;
      tex=(u-drift*travel)*.5+(outer?.37:0);
      alpha*=fade(u*15)*(.78+.36*slice.pulse);
-     if(outer)glColor4d(.88,.37,.31+.57*b.cool,alpha*.50);
-     else glColor4d(1,.73,.32+.33*b.cool,alpha*.87);
+     if(outer)glColor4d(.81-.67*cool,.24+.17*cool,.14+.86*cool,alpha*.50);
+     else glColor4d(1-.48*cool,.55,.21+.79*cool,alpha*.73);
     }else{
      alpha*=.84+.32*slice.pulse;
-     if(layer<0)glColor4d(1,.94,.55+.45*b.cool,alpha*.99);
-     else if(layer==1)glColor4d(1,.93,.33+.38*b.cool,alpha*.47);
-     else glColor4d(1-.48*b.cool,.72,.52+.48*b.cool,alpha*.35);
+     if(layer<0)glColor4d(.96-.85*cool,.27+.12*cool,.12+.88*cool,alpha*.95);
+     else if(layer==1)glColor4d(1-.31*cool,.61,.17+.75*cool,alpha*.52);
+     else glColor4d(.93-.78*cool,.36+.14*cool,.16+.84*cool,alpha*.48);
     }
     glTexCoord2d(tex,0);point(slice.center-width*r);
     glTexCoord2d(tex,1);point(slice.center+width*r);
@@ -364,7 +381,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   if(facing>0){
    glBindTexture(GL_TEXTURE_2D,mistTexture());
    V h=unit(view^width);
-   glColor4d(1,.36,.25+b.cool*.64,brightness*.42*fade(facing*2));
+   glColor4d(1-.75*b.cool,.29,.12+b.cool*.88,brightness*.34*fade(facing*2));
    glBegin(GL_QUADS);
    for(int k=0;k<4;k++){
     int u=(k==1||k==2),v=k>=2;glTexCoord2d(u,v);
