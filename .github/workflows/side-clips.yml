@@ -1,0 +1,41 @@
+name: Side view • Flight 14
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/side-clips.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  photos:
+    runs-on: windows-2022
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [Su57, Su27, MiG29, Su30SM, Su34, Su47]
+    env:
+      TAG: free-flight-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/free-flight
+      - run: pip install Pillow imageio-ffmpeg
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download free-flight-14 -p FreeFlight_x64.zip
+          python -m zipfile -e FreeFlight_x64.zip .
+          sed -i 's/LABVIEW 14 2 22 0/LABVIEW 90 0 34 0/;s/\*22)/\*20)/' changes/free-flight/film.py
+          for model in ${{ matrix.pair }}; do
+            python changes/free-flight/film.py "$model" "$TAG" "$model"
+            ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
+            "$ffmpeg" -loglevel error -framerate 14 -i "screenshots/$TAG/$model-%03d.jpg" -vf "crop=1024:612:0:78,format=yuv420p" -c:v libx264 -crf 16 -preset fast -movflags +faststart "$model.mp4"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Side-${{ matrix.pair }}
+          path: ${{ matrix.pair }}.mp4
+          retention-days: 2
