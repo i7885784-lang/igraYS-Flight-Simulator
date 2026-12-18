@@ -39,6 +39,27 @@ static GLuint cellMap(bool veil){
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,128,128,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
  return name;
 }
+// A seamless strip of stretched, irregular gas filaments shared by all
+// engines. Vary the radial mixing along the plume in the strip geometry.
+static GLuint filamentMap(){
+ static GLuint name=0;
+ if(name && glIsTexture(name))return name;
+ glGenTextures(1,&name);glBindTexture(GL_TEXTURE_2D,name);
+ unsigned char pixels[256*64];
+ for(int y=0;y<64;y++)for(int x=0;x<256;x++){
+  double u=x/256.,v=(y+.5)/64.;
+  auto cyclic=[&](double f,double g){
+   return mix(noise((1+u)*f,g*v),noise(u*f,g*v),fade(u));
+  };
+  double flow=.57*cyclic(14,7)+.30*cyclic(31,13)+.13*cyclic(52,21);
+  pixels[256*y+x]=255*fade((flow-.32)*2.05)*fade(5*(1-fabs(2*v-1)));
+ }
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_ALPHA,256,64,0,GL_ALPHA,GL_UNSIGNED_BYTE,pixels);
+ return name;
+}
 static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V &eye,
                     double distance,double now,double dt,bool reset,bool cabin){
  int n=jetIndex(p.GetIdentifier());if(n<0)return;
@@ -47,6 +68,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
  const double mach=p.GetMach(),rho=FsGetAirDensity(f.p.y());
  for(int i=0;i<2;i++){
   const double goal=p.JetRunning(i) && p.GetAfterBurner()==YSTRUE ? 1:0;
+  s.jetTravel[i]=reset?i*.83:advanceJet(s.jetTravel[i],dt,j,gas,mach,i);
   s.ignition[i]=reset?goal:approach(s.ignition[i],goal,dt,.18,.085);
  }
  if(cabin || distance>1150)return;
@@ -98,30 +120,46 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   const double side=sqrt(sat(1-facing*facing));
   V width=side<.001?right:unit(axis^view);
   const V cross=unit(width^axis);
-  const double len=b.length*(1+.024*sin(t*24)+.013*sin(t*37));
-  const double spacing=b.spacing*(1+.011*sin(21*t));
-  // A soft violet envelope and a nested peach core. Keep the shock
-  // pattern almost fixed while irregular edges convect downstream.
+  const double travel=s.jetTravel[i];
+  const double len=b.length*(.46+.54*fade(s.ignition[i]*1.6));
+  // Shock cells stay anchored. Independent axial flow crosses them, leaving
+  // the nozzle as a narrow hot core and dispersing into a cooler shear layer.
   glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
-
-  int steps=distance<140?56:24;
-  for(int layer=-1;layer<2;layer++){
-   glBindTexture(GL_TEXTURE_2D,cellMap(layer<0));
+  const int steps=distance<140?48:20;
+  struct Slice { V center;double width,pulse; } strip[49];
+  for(int k=0;k<=steps;k++){
+   double u=double(k)/steps, adv=u-travel;
+   double pulse=.57*sin(13*adv)+.30*sin(23*adv+1.4)+.13*sin(42*adv);
+   double r=radius*(1+((j.fan-1)*1.6+b.spread)*fade(u*2)+.04*cos(6.2831853*len*u/b.spacing)+.115*u*pulse);
+   strip[k]={base+axis*(len*u)+width*(radius*u*u*.19*sin(18*adv))+cross*(radius*u*u*.15*pulse),r,pulse};
+  }
+  for(int layer=-1;layer<(distance<260?4:2);layer++){
+   bool jets=layer>=2;
+   glBindTexture(GL_TEXTURE_2D,jets?filamentMap():cellMap(layer<0));
    glBlendFunc(GL_SRC_ALPHA,layer<0?GL_ONE_MINUS_SRC_ALPHA:GL_ONE);
    glBegin(GL_QUAD_STRIP);
    for(int k=0;k<=steps;k++){
-    double u=double(k)/steps,x=len*u,phase=x/spacing;
-    double wave=sin(49*u-36*t)+.46*sin(87*u-49*t);
-    double r=radius*(layer==1?.84:1.37)*(1+b.spread*u+.06*cos(6.2831853*phase)+.045*u*wave);
-    V center=base+axis*x+width*(radius*u*u*.095*wave)+cross*(radius*u*u*.095*sin(52*u-23*t));
-    double alpha=brightness*j.contrast*(.33+.67*side)*(1-fade((u-.04)/.96));
-    alpha*=1+.09*wave+.05*cos(25*t-31*u);
-    if(layer<0)glColor4d(1,.94,.55+.45*b.cool,alpha*.86);
-    else if(layer==1)glColor4d(1,.93,.33+.38*b.cool,alpha*.68);
-    else glColor4d(1-.48*b.cool,.72, .52+.48*b.cool,alpha*.53);
-    double tex=phase+.04*u*wave+(layer==1?.035:0);
-    glTexCoord2d(tex,0);point(center-width*r);
-    glTexCoord2d(tex,1);point(center+width*r);
+    const auto &slice=strip[k];
+    double u=double(k)/steps,phase=len*u/b.spacing;
+    double r=slice.width*(layer==1?j.core:1.30);
+    double alpha=brightness*j.contrast*(.28+.72*side)*(1-fade((u-.08)/.92));
+    double tex=phase;
+    if(jets){
+     bool outer=layer==3;
+     r=slice.width*(outer?1.09+.66*u:j.core);
+     double drift=outer?.79:1.06;
+     tex=(u-drift*travel)*.5+(outer?.37:0);
+     alpha*=fade(u*15)*(.78+.36*slice.pulse);
+     if(outer)glColor4d(.88,.37,.31+.57*b.cool,alpha*.50);
+     else glColor4d(1,.73,.32+.33*b.cool,alpha*.87);
+    }else{
+     alpha*=.84+.32*slice.pulse;
+     if(layer<0)glColor4d(1,.94,.55+.45*b.cool,alpha*.99);
+     else if(layer==1)glColor4d(1,.93,.33+.38*b.cool,alpha*.47);
+     else glColor4d(1-.48*b.cool,.72,.52+.48*b.cool,alpha*.35);
+    }
+    glTexCoord2d(tex,0);point(slice.center-width*r);
+    glTexCoord2d(tex,1);point(slice.center+width*r);
    }
    glEnd();
   }

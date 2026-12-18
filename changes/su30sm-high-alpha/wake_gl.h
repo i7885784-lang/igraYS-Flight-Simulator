@@ -34,7 +34,7 @@ struct Track {
  bool outside=false,passed=false;
  V eye,pos;
  Flow flow;
- double ignition[2]={};
+ double ignition[2]={},jetTravel[2]={};
  Sample trail[48];
  int head=0,count=0;
 };

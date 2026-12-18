@@ -2,24 +2,29 @@
 #include "wake.h"
 namespace Wake {
 // Model-space lip and pivot coordinates from the six DNM files, metres.
-// Last four parameters are visual fits, not engine performance data.
+// Last seven parameters are visual fits, not engine performance data.
 struct Jet {
  const char *id;
- double x0,x1,y,z,pivot,radius,length,spacing,blue,contrast;
+ double x0,x1,y,z,pivot,radius,length,spacing,blue,contrast,rate,fan,core;
 };
 inline const Jet &jet(int n){
  static const Jet j[]={
- {"SU-27_FLANKER",-1.2627,1.2627,-.1908,-9.1822,0,.4974,5.75,1.32,.27,.87},
- {"MIG-29_FULCRUM",-.957,.957,-.176,-6.635,0,.3903,4.62,1.08,.22,1.05},
- {"SU-34_FULLBACK",1.192,-1.1578,-.484,-8.8673,0,.3876,4.85,1.24,.39,.81},
- {"SU-47_BERKUT",.7956,-.7956,-.377,-10.06385,0,.554,6.45,1.54,.20,.74},
- {"SU-57_FELON",-1.39377,1.39377,.11967,-8.66576,-7.03526,.3994,5.16,1.21,.49,1.02},
- {"SU-30SM_CUSTOM",1.1903,-1.1903,-.50023,-9.64111,-8.34445,.3203,4.98,1.03,.44,.92}};
+ {"SU-27_FLANKER",-1.2627,1.2627,-.1908,-9.1822,0,.4974,5.65,1.36,.27,.88,2.4,1.04,.79},
+ {"MIG-29_FULCRUM",-.957,.957,-.176,-6.635,0,.3903,4.4,.94,.18,1.05,3.05,.86,.72},
+ {"SU-34_FULLBACK",1.192,-1.1578,-.484,-8.8673,0,.3876,7.25,1.54,.37,1.03,2.12,1.46,1.04},
+ {"SU-47_BERKUT",.7956,-.7956,-.377,-10.06385,0,.554,6.68,1.82,.20,.84,2.25,1.14,.91},
+ {"SU-57_FELON",-1.39377,1.39377,.11967,-8.66576,-7.03526,.3994,5.72,1.10,.66,.94,2.88,.93,.69},
+ {"SU-30SM_CUSTOM",1.1903,-1.1903,-.50023,-9.64111,-8.34445,.3203,5.25,1.31,.54,.97,2.58,1.18,.85}};
  return j[n];
 }
 inline int jetIndex(const char *id){
  for(int i=0;i<6;i++)if(!std::strcmp(id,jet(i).id))return i;
  return -1;
+}
+// Phase in visible plume lengths. Integrate changes of power instead of
+// multiplying elapsed time by the latest rate. Scaled for visual motion.
+inline double advanceJet(double phase,double dt,const Jet &j,double gas,double mach,int side){
+ return phase+dt*j.rate*(.68+.32*sat(gas)+.12*sat(mach))*(side?1.031:1.);
 }
 struct Burn {
  double length,spacing,power,spread,cool;
