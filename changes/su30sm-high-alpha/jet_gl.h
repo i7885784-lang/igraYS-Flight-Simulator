@@ -328,7 +328,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
       for(int q=k;q<=k+1;q++){
        const double rad[]={0,.29,.51,.78,.97},alpha[]={.86,.97,.94,.79,.06};
        double r=rad[q]*(1+.105*wave*(q==4?0:1));
-       double cold=c*fade((r+.11*wave-.09)/.54);
+       double cold=c*fade((r+.11*wave*fade(r*3)-.09)/.54);
        double l=.94+.06*wave*r;
        glColor4d(l*(1-.83*cold),l*(.41+.30*(1-r)-.19*cold),
                  l*(.12+.23*(1-r)+.84*cold),glow*alpha[q]);
@@ -346,7 +346,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
    glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
    glBindTexture(GL_TEXTURE_2D,filamentMap());
    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-   double haze=(.15+.85*gas*gas)*(.085+.17*sat(rho/1.225))*(1-.78*s.ignition[i])*
+   double haze=(1-fade((facing-.77)/.19))*(.15+.85*gas*gas)*(.085+.17*sat(rho/1.225))*(1-.78*s.ignition[i])*
                (1-fade((distance-110)/170))*(1-.48*fade(mach/1.4));
    glBegin(GL_QUAD_STRIP);
    for(int k=0;k<=24;k++){
@@ -368,6 +368,39 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   // Shock cells stay anchored. Independent axial flow crosses them, leaving
   // the nozzle as a narrow hot core and dispersing into a cooler shear layer.
   glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+  // Integrate emission across the jet in nozzle coordinates. Near the axis
+  // a camera-facing longitudinal strip collapses to a rotating line.
+  const double rear=fade((facing-.77)/.19);
+  if(rear>0){
+   glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+   glBindTexture(GL_TEXTURE_2D,mistTexture());
+   const int count=distance<80?26:12;
+   glBegin(GL_QUADS);
+   for(int k=0;k<count;k++){
+    const double u=(k+.5)/count;
+    const double adv=u-travel;
+    double cell=.5-.5*cos(6.283185307*len*u/b.spacing);
+    double eddy=.55*sin(18*adv+i)+.45*sin(37*adv+3*u);
+    double a=6.283185307*u+1.6*eddy;
+    V center=base+axis*(len*u)+
+        (right*sin(24*adv)+up*cos(17*adv))*(radius*(.036+.12*u));
+    V x=right*cos(a)+up*sin(a),y=up*cos(a)-right*sin(a);
+    const double cold=b.cool*(1-.5*fade(u));
+    double weight=brightness*rear*j.contrast*(1-fade(u))*(1+.29*eddy)/count;
+    for(int q=0;q<2;q++){
+     // Wide, cooler mixing layer around a pulsing hot core.
+     double r=radius*(q?j.core*(.69+.38*cell):1.57+.20*eddy+.19*u);
+     if(q)glColor4d(1-.56*cold,.64,.30+.70*cold,weight*(.40+.72*cell));
+     else glColor4d(1-.86*cold,.29+.16*cold,.14+.86*cold,weight*1.04);
+     for(int v=0;v<4;v++){
+      int l=(v==1||v==2),h=v>=2;
+      glTexCoord2d(l,h);point(center+(x*(2*l-1)+y*(2*h-1))*r);
+     }
+    }
+   }
+   glEnd();
+  }
+  if(rear>=1)continue;
   const int steps=distance<140?48:20;
   struct Slice { V center;double width,pulse; } strip[49];
   for(int k=0;k<=steps;k++){
@@ -389,7 +422,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
     const auto &slice=strip[k];
     double u=double(k)/steps,phase=len*u/b.spacing;
     double r=slice.width*(layer==1?j.core:1.30);
-    double alpha=brightness*j.contrast*(.28+.72*side)*(1-fade((u-.08)/.92));
+    double alpha=(1-rear)*brightness*j.contrast*(.28+.72*side)*(1-fade((u-.08)/.92));
     double tex=phase;
     double cool=b.cool*(1-.62*fade((u-.14)/.7));
     if(jets){
@@ -415,7 +448,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
   if(facing>0){
    glBindTexture(GL_TEXTURE_2D,mistTexture());
    V h=unit(view^width);
-   glColor4d(1-.75*b.cool,.29,.12+b.cool*.88,brightness*.34*fade(facing*2));
+   glColor4d(1-.75*b.cool,.29,.12+b.cool*.88,brightness*.34*fade(facing*2)*(1-rear));
    glBegin(GL_QUADS);
    for(int k=0;k<4;k++){
     int u=(k==1||k==2),v=k>=2;glTexCoord2d(u,v);
