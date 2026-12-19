@@ -16,9 +16,10 @@ x,y,tail={'Su27':(-1.263,-.191,9.182),'MiG29':(-.957,-.176,6.635),
           'Su30SM':(1.19,-.50,9.641),'Su34':(1.192,-.484,8.867),
           'Su47':(.796,-.377,10.064),'Su57':(-1.394,.120,8.666)}[model]
 close=scene.endswith('Side')
-aim=x if close else 0
-angle='17 4 13' if close else '0 0 17'
-zoom=26 if close else 23
+aim=0
+if close:y,tail=0,2
+angle='0 -30 62' if close else '0 0 19'
+zoom=19 if close else 22
 speed=135
 scenario=(rt/(model+'_Play.yfs')).read_text()
 scenario=scenario.replace('ATTITUDE 40deg','ATTITUDE 0deg').replace('180m/s',f'{speed}m/s').replace('1000m','280m')
@@ -27,6 +28,7 @@ script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Ca
 script+=f'BTNFUNC:PAUSESIMULATION\nFLIGHTCMD:LABAIM {aim} {y} -{tail}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
 script+='FLIGHTCMD:TESTADVANCE 0.45\nREM START_LIVE\n'
 for i in range(120):
+ if not close and i in (48,73):script+=f"FLIGHTCMD:LABVIEW {10 if i==48 else -15} 0 19 0\n"
  if i in (30,89):
   button='THROTTLEMAX' if i==30 else 'THROTTLEIDLE'
   script+=f'BTNFUNC:{button}\nBTNFUNC:PAUSESIMULATION\nBTNFUNC:PAUSESIMULATION\n'
@@ -53,7 +55,7 @@ try:
 
  if scene=='Su27':
   time.sleep(1.7)
-  ImageGrab.grab(bbox=(0,0,1024,768)).save('Menu16.png')
+  ImageGrab.grab(bbox=(0,0,1024,768)).save('Menu17.png')
  wait('Script>>REM START_LIVE')
  time.sleep(.25)
  u.SetForegroundWindow(window)
