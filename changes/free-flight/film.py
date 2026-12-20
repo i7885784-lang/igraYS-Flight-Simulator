@@ -15,7 +15,7 @@ profile=root/'profiles'/scene
 # Camera framing only. The aircraft flies from the shipped air start.
 x,y,z={'Su57':(1.7,.597,-4.2),'Su30SM':(0,.237,-6.5),
  'Su27':(0,.424,-6.7),'Su34':(0,.482,-7),
- 'Su47':(1.45,.303,-4),'MiG29':(2.45,.327,-1)}[model]
+ 'Su47':(1.45,.303,-4),'MiG29':(1.80,.455,-1.92)}[model]
 speed,alt=182,650
 if scene=='fast':
  angle,zoom,action='34 15 50',17,'fast'
@@ -25,7 +25,7 @@ elif scene=='cabin':
  action='pull'
  speed,alt=185,460
 elif scene=='bank':
- angle,zoom,action='23 63 21',28,'flare'
+ angle,zoom,action='10 70 21',29 if model=='MiG29' else 26,'flare'
 elif scene=='trail':
  angle,zoom,action='12 13 61',13,'flare'
  x,y,z=0,3,-7
@@ -100,6 +100,9 @@ try:
   frame.save(out/f'{model}-{i:03}.jpg',quality=94)
  counts=re.findall(r'V8SHOWUNIT slot=0 flare=(\d+)',log.read_text(errors='replace'))
  print('FLARES',counts)
+ if action=='flare' and model in ('Su27','MiG29'):
+  capacity=96 if model=='Su27' else 60
+  assert counts and int(counts[0])==capacity and int(counts[-1])<capacity,counts
 finally:
  for code in (70,17,37,39,40):u.keybd_event(code,0,2,0)
  game.terminate()
