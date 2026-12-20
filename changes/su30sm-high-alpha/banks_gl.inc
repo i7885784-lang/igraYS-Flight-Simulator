@@ -21,6 +21,59 @@ if(!cabin && distance<85)if(auto b=p.GameBank()){
     vertex(x+sign*(w-inset),z+h-inset,top);vertex(x+sign*(w-inset),z-h+inset,top);
    }
   };
+  if(b->count!=10){
+   // Model approximations. Su-27 has 14 triples per side plus four
+   // central triples. MiG-29 pairs two 30-round dorsal fairings.
+   const bool mig=b->count==30;
+   const double w=mig?.072:.111,h=mig?.215:.465;
+   if(mig){
+    glColor3ub(88,110,123);bevel(0,0,.103,.313,-.157,.025,-.009);
+    // Sloping forward nose of the fin-root fairing.
+    glColor3ub(119,139,147);
+    for(int k=-1;k<=1;k+=2){
+     vertex(k*.078,.288,-.009);vertex(k*.044,.78,-.127);
+     vertex(k*.061,.78,-.166);vertex(k*.103,.288,-.16);
+    }
+    vertex(-.078,.288,-.009);vertex(.078,.288,-.009);
+    vertex(.044,.78,-.127);vertex(-.044,.78,-.127);
+    glColor3ub(129,146,153);bevel(0,0,.078,.288,-.009,.005,.003);
+    rect(0,0,.073,.283,.003);
+   }
+   for(int group=0;group<(mig?1:2);group++){
+    double cx=group?b->column(42):0,hw=group?.037:w,hh=group?.199:h;
+    glColor3ub(42,52,61);bevel(cx,0,hw+.005,hh+.005,-.022,.005,.005);
+    glColor3ub(142,154,158);rect(cx,0,hw,hh,.005);
+    glColor3ub(77,90,98);rect(cx,0,hw-.005,hh-.006,.006);
+    if(distance<18)for(int k=-1;k<=1;k+=2)for(int l=-1;l<=1;l+=2){
+     glColor3ub(44,55,61);rect(cx+k*(hw-.007),l*(hh-.008),.003,.003,.008);
+    }
+   }
+   const int used=p.spentCells(side);
+   for(int j=0;j<b->count;j++){
+    const double x=b->column(j),z=b->row(j),r=mig?.016:.027;
+    const double age=now-p.bankFlash[side];
+    const double heat=j==p.bankCell[side] && age>=0 && j<used?1-fade(age/.24):0;
+    if(distance>11){
+     if(j<used)glColor3ub(24,30,34);else glColor3ub(147,154,151);
+     rect(x,z,r*.8,r*.8,.009);continue;
+    }
+    // Concentric lips, recessed empty tube and individual sealed faces.
+    static const double c[]={1,.866,.5,0,-.5,-.866,-1,-.866,-.5,0,.5,.866,1,.866,.5,0};
+    for(int i=0;i<12;i++){
+     auto edge=[&](int k,double scale,double y){
+      vertex(x+r*scale*c[k],z+r*scale*c[k+3],y);
+     };
+     if(i<6)glColor3ub(179,185,182);else glColor3ub(106,118,123);
+     edge(i,1,.012);edge(i+1,1,.012);edge(i+1,.82,.012);edge(i,.82,.012);
+     glColor3ub(43,49,53);
+     edge(i,.82,.012);edge(i+1,.82,.012);edge(i+1,.72,.007);edge(i,.72,.007);
+     if(j<used)glColor3d(.045+.95*heat,.061+.42*heat,.07+.08*heat);
+     else glColor3ub(154,157,146);
+     edge(i,.72,.007);edge(i+1,.72,.007);edge(i+1,0,.007);edge(i,0,.007);
+    }
+   }
+   continue;
+  }
   glColor3ub(51,58,66);bevel(0,0,.099,.242,-.053,.009,.010);
   glColor3ub(142,150,152);bevel(0,0,.090,.233,.010,.005,.015);
   glColor3ub(76,85,91);rect(0,0,.085,.228,.015);

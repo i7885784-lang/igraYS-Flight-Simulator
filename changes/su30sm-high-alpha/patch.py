@@ -307,14 +307,16 @@ def before(path,anchor,code):
  patch(path,anchor,code+'\n'+anchor)
 before(vehicle+'fsairplaneproperty.h','bool IsSu30HighAlphaMode() const',(stage/'cassette.inc').read_text())
 before(cpp,'su30HighAlphaMode=false;su30HaveAoaSample=false;', 'bankFlash[0]=bankFlash[1]=-100;bankCell[0]=bankCell[1]=-1;')
+patch(cpp,'chIdName.Set(av[1]);', 'chIdName.Set(av[1]); if(auto bank=GameBank())staFlare=chMaxNumFlare=2*bank->count;')
 before(cpp,'missilePos=staMatrix*missilePos;', '''if(wpnType==FSWEAPON_FLARE && slot<0 && staFlare>0)
     if(auto bank=GameBank()){
         const int side=staFlare%2,sign=side?1:-1;
         const int j=bankCell[side]=spentCells(side);
         bankFlash[side]=ctime;
         double x=bank->column(j),z=bank->row(j);
-        missilePos=bank->point(side,x,z,.038);
-        flareVel.Set(sign*(14+2*(j%3)),16+2*(j%2),-22);
+        missilePos=bank->point(side,x,z,bank->count==10?.038:.017);
+        if(bank->count!=10)flareVel.Set(sign*(bank->count==30?11:7)+sign*(j%3-1),27,-8);
+        else flareVel.Set(sign*(14+2*(j%3)),16+2*(j%2),-22);
     }''')
 before(core+'wake_gl.h','if(distance>6000)return true;', (stage/'banks_gl.inc').read_text())
 path=gl+'fsweapongl.cpp'
