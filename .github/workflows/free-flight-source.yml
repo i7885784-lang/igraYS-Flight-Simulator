@@ -1,4 +1,4 @@
-name: Free flight corresponding sources
+name: Free flight corresponding sources and review scripts
 on:
   push:
     branches: [feature/flight-effects]
