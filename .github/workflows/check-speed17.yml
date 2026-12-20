@@ -18,7 +18,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download free-flight-17 -p FreeFlight_x64.zip
-          echo '43c5ec2f926c0534ac71563a21586cc1cccff75327afe10019408f779d69dd8f *FreeFlight_x64.zip' | sha256sum -c -
-          python -m zipfile -e FreeFlight_x64.zip .
+          gh release download free-flight-17 -p FreeFlight_x86.zip
+          echo '568613fc9ff82d596e1cb102263aec22c38305b3f6128ab3c1987a307cf1f08b *FreeFlight_x86.zip' | sha256sum -c -
+          python -m zipfile -e FreeFlight_x86.zip .
           python changes/free-flight/speed17.py ${{ matrix.model }}
