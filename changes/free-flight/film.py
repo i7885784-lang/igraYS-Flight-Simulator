@@ -12,20 +12,25 @@ out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
-# Choose six actual flight views and keyboard inputs for the trailer.
-angle,zoom,speed,alt,action={
- 'Su57':('16 27 57',15,181,410,'flare'),
- 'Su27':('34 5 52',16,240,200,'pull'),
- 'Su30SM':('5 4 54',15,183,1400,'roll'),
- 'MiG29':('68 11 62',14,201,550,'flare'),
- 'Su34':('0 5 48',16,213,110,'power'),
- 'Su47':('0 16 80',11,190,640,'flare')
-}[model]
+# Camera framing only. The aircraft flies from the shipped air start.
+x,y,z={'Su57':(1.7,.597,-4.2),'Su30SM':(0,.237,-6.5),
+ 'Su27':(0,.424,-6.7),'Su34':(0,.482,-7),
+ 'Su47':(1.45,.303,-4),'MiG29':(2.45,.327,-1)}[model]
+speed,alt=182,650
+if scene=='bank':
+ angle,zoom,action='23 63 21',28,'flare'
+elif scene=='trail':
+ angle,zoom,action='12 13 61',13,'flare'
+ x,y,z=0,3,-7
+else:
+ angle,zoom='9 7 47',15
+ x,y,z=0,0,-2
+ action='roll' if model in ('Su30SM','Su47','MiG29') else 'pull'
 scenario=(rt/(model+'_Play.yfs')).read_text()
 scenario=scenario.replace('ATTITUDE 40deg','ATTITUDE 0deg').replace('180m/s',f'{speed}m/s').replace('1000m',f'{alt}m')
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-script+=f'FLIGHTCMD:LABAIM 0 0 -4\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
+script+=f'FLIGHTCMD:LABAIM {x} {y} {z}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
 if action in ('power','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
 script+='REM START_LIVE\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\nSLEEP:100\n'*150)
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(rt/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
@@ -53,10 +58,10 @@ try:
  u.SetCursorPos(4,4)
  start=time.monotonic()
  events={'flare':{9:(17,0),14:(70,0),24:(70,2),28:(17,2)},
-         'roll':{16:(39,0),45:(39,2)},
+         'roll':{16:(39,0),48:(39,2)},
          'power':{55:(37,0),62:(37,2)},
          'pull':{21:(40,0),36:(40,2)}}[action]
- for i in range(120):
+ for i in range(100):
   time.sleep(max(0,start+i/20-time.monotonic()))
   if i in events:
    key,flags=events[i]
