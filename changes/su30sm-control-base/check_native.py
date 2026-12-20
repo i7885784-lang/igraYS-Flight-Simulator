@@ -80,7 +80,10 @@ try:
   print('Show peak',peak,flush=True)
   assert 65.5<peak<=91,('Positive limiter outside tolerance',peak)
   assert abs(float(high[-1]['aoaDeg']))<20,'No recovery'
-  assert max(abs(float(s['rollRate'])) for s in high)<135,'Excessive roll rate'
+  # Release 18 uses native MXIPTROL 360 deg/s, with 2% integration tolerance.
+  rollPeak=max(abs(float(s['rollRate'])) for s in high)
+  print('Roll peak',rollPeak,flush=True)
+  assert 1<rollPeak<=360*1.02,'Unexpected native roll response'
   assert abs(float(high[-1]['rollRate']))<3,'Roll not damped'
   assert max(abs(float(s['rudder'])) for s in high)<.001,'Uncommanded rudder saturation'
   assert states[0]['highAlpha']=='0' and states[-1]['highAlpha']=='0'
