@@ -94,6 +94,8 @@ def package(base,bits,exe,out):
             if name==f'Play_Su30SM_{bits}.bat':continue
             if name in duplicates:continue
             data=old.read(path)
+            if name.endswith('/ctlassign.cfg'):
+                data=data.replace(b'KEY CTRL INFLIGHTCFG',b'KEY SCROLLLOCK INFLIGHTCFG')
             if name.startswith("aircraft/") and name.endswith(".dnm"):data=clean(Path(name).stem,data)
             if name in lists:data=lists[name]
             if name.endswith(('/flight.cfg','/network.cfg')):
@@ -124,7 +126,7 @@ def package(base,bits,exe,out):
         new.writestr('runtime/'+binary,exe)
         new.writestr('runtime/SOURCE_DOWNLOADS.txt',URL+'FreeFlight_Sources.zip\r\n')
         new.writestr('runtime/START_RU.txt',('Распакуйте архив целиком и запустите START.bat. Выберите самолёт и карту, нажмите «Быстрый старт». По умолчанию выбрана карта NORTH_KYUSYU. Для прямого запуска без меню используйте runtime/Play_ с названием самолёта.\r\n'
-            'Самолёт уже в воздухе. Стрелки вверх и вниз управляют тангажом, влево и вправо — креном.\r\n'
+            '4 — одна ловушка, Ctrl+F — серия, Scroll Lock — настройки в полёте. Самолёт уже в воздухе. Стрелки вверх и вниз управляют тангажом, влево и вправо — креном.\r\n'
             'При расходе топлива меняются центровка и инерция по трём осям. При переходе через скорость звука плавно меняется продольная устойчивость. Значения оценочные.\r\n'
             'Y (русская Н) без Ctrl переключает обычное управление и пилотаж с индивидуальным пределом угла атаки в воздухе. Backspace, затем 0 в верхнем ряду отключает автопилот. В ручном полёте автоподруливание отключено.\r\nВидимость конденсата зависит от влажности, скоростного напора и нагрузки на крыло. При резком манёвре пелена может появиться на короткое время. При плавном переходе через скорость звука облако может быть видно примерно 3–5 секунд в достаточно влажном воздухе. Это игровая настройка. Влажность для эффектов задаётся числом от 0 до 100 в humidity.txt до запуска игры. В кабине при переходе через Мах 1 слышен тихий шум. Звуковой удар слышен со стороны при прохождении волны через наблюдателя.\r\n').encode('utf-8-sig'))
     with zipfile.ZipFile(out) as z:

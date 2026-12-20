@@ -42,3 +42,4 @@ jobs:
           test "$(gh release view free-flight-19 --json isDraft --jq .isDraft)" = true
           gh release upload free-flight-19 /tmp/FreeFlight_Sources.zip --clobber
 # Include the current native roll check.
+# Include the flight-menu binding fix.

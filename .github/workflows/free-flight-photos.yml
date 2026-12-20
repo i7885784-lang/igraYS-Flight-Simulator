@@ -36,7 +36,5 @@ jobs:
             ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
             "$ffmpeg" -loglevel error -framerate 15 -i "screenshots/Side/$model-%03d.jpg" -framerate 15 -i "screenshots/$TAG/$model-%03d.jpg" -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 -preset fast -movflags +faststart Flare19.mp4
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: review
-          path: Flare19.mp4
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release upload "$TAG" Flare19.mp4 --clobber
