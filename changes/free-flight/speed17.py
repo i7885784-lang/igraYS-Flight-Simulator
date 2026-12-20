@@ -1,22 +1,53 @@
+"""Start every shipped scenario in Windows. Read actual game time after WAITFOR:FLYING."""
 from pathlib import Path
-import sys,time,subprocess,re
-m=sys.argv[1]
+import subprocess,sys,time,zipfile,re
+import ctypes as C, ctypes.wintypes as W
+u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
+def key(k,down):u.keybd_event(k,0,0 if down else 2,0)
+def toggle():
+ u.SetForegroundWindow(window)
+ time.sleep(.2)
+ key(0x59,True)
+ time.sleep(.65 if bits==32 else .3)
+ key(0x59,False)
+ time.sleep(.3)
+
+def focus(game):
+    wins=[]
+    @C.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
+    def enum(hwnd,param):
+        pid=W.DWORD()
+        u.GetWindowThreadProcessId(hwnd,C.byref(pid))
+        if pid.value==game.pid and u.IsWindowVisible(hwnd):wins.append(hwnd)
+        return True
+    u.EnumWindows(enum,0)
+    assert wins
+    return wins[-1]
+mode=sys.argv[1]
+bits=64
 rt=Path('runtime').resolve()
 p=Path('profile').resolve()
 p.mkdir()
-script=(rt/f'Start_{m}.script').read_text()+'\nBTNFUNC:THROTTLEMAX\nSLEEP:200\n'
-script+='FLIGHTCMD:REPORT\nSLEEP:1000\n'*46+'REM END_SPEED\nSLEEP:60000\n'
+script=(rt/'Start_Su30SM.script').read_text()+'\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:60\n'*240)
 (p/'speed.script').write_text(script)
 log=p/'log.txt'
-with log.open('w') as h:
- g=subprocess.Popen([str(rt/'ysflight32_gl1.exe'),'-userdir',str(p),'-configdir',str(rt/('config-su30' if m=='Su30SM' else 'config')),'-script',str(p/'speed.script')],cwd=rt,stdout=h,stderr=h)
+def samples():
+ return [dict(re.findall(r'(\w+)=(-?[0-9.]+)',l)) for l in log.read_text(errors='replace').splitlines() if l.startswith('MODELCHECK ')]
+with log.open('wb') as h:
+ game=subprocess.Popen([rt/'ysflight64_gl1.exe','-userdir',p,'-configdir',rt/'config-su30','-script',p/'speed.script'],cwd=rt,stdout=h,stderr=h)
  try:
-  for _ in range(300):
-   time.sleep(.25)
-   t=log.read_text(errors='replace')
-   if 'Script>>REM END_SPEED' in t or g.poll()!=None:break
- finally:g.terminate()
-def rows(prefix):
- return [dict(re.findall(r'(\w+)=([-\d.]+)',l)) for l in t.splitlines() if prefix+' ' in l]
-for l in t.splitlines():
- if l.startswith(('V8LEADER ','V8SHOWUNIT ','V7REPORT ')):print(m,l)
+  for i in range(400):
+   if samples():break
+   time.sleep(.1)
+  window=focus(game)
+  u.SetForegroundWindow(window)
+  if mode=='show':toggle()
+  else:time.sleep(.8)
+  time.sleep(.4)
+  key(0x28,True)
+  time.sleep(1.35)
+  key(0x28,False)
+  time.sleep(4)
+  for a in samples():
+   print('PITCH17',mode,*[a[k] for k in 't highAlpha speed elevator aoaDeg pitchRate rollRate yawRate tvLdeg'.split()])
+ finally:game.terminate()
