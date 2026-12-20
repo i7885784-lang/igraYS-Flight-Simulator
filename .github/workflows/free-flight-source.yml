@@ -43,3 +43,4 @@ jobs:
           gh release upload free-flight-20 /tmp/FreeFlight_Sources.zip --clobber
 # Include the current native roll check.
 # Include the flight-menu binding fix.
+# Ship telemetry video capture script.

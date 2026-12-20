@@ -31,11 +31,11 @@ jobs:
           python changes/free-flight/package.py 64
           python -m zipfile -e FreeFlight_x64.zip .
           for model in ${{ matrix.pair }}; do
-            for scene in flight bank trail; do
+            for scene in flight fast cabin bank trail; do
               python changes/free-flight/film.py "$model" "$scene" "$scene"
             done
             ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
-            "$ffmpeg" -loglevel error -framerate 20 -i "screenshots/flight/$model-%03d.jpg" -framerate 20 -i "screenshots/bank/$model-%03d.jpg" -framerate 20 -i "screenshots/trail/$model-%03d.jpg" -filter_complex "[0:v][1:v][2:v]concat=n=3:v=1:a=0,crop=1024:704:0:48,scale=832:572:flags=lanczos,format=yuv420p" -c:v libx264 -crf 20 -maxrate 950k -bufsize 1900k -preset medium -movflags +faststart "$model-flight.mp4"
+            "$ffmpeg" -loglevel error -framerate 20 -i "screenshots/flight/$model-%03d.jpg" -framerate 20 -i "screenshots/fast/$model-%03d.jpg" -framerate 20 -i "screenshots/cabin/$model-%03d.jpg" -framerate 20 -i "screenshots/bank/$model-%03d.jpg" -framerate 20 -i "screenshots/trail/$model-%03d.jpg" -filter_complex "[0:v][1:v][2:v][3:v][4:v]concat=n=5:v=1:a=0,crop=1024:736:0:32,scale=800:576:flags=lanczos,setsar=1,format=yuv420p" -c:v libx264 -crf 21 -maxrate 760k -bufsize 1500k -preset medium -movflags +faststart "$model-flight.mp4"
             test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
             gh release upload "$TAG" "$model-flight.mp4" --clobber
           done
