@@ -52,13 +52,10 @@ patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
             // Neutral yaw input damps rotation without steering toward the velocity vector.
             staDVYaw=YsBound(chMaxInputSSA*GetRudderUserInput()*kYaw-staVYaw*chYawStabConst,-YsPi*2/3,YsPi*2/3);
         }
-        if(IsSu30ManualAirborne())
-        {
-            staDVRoll=Su30HighAlpha::rollAcceleration(ctlAileron,staVRoll,kRoll/3.0);
-        }""")
+        """)
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
  ')),ctlAileron,GetRudder(),staVPitch,staVRoll,staVYaw);',
- ')),(IsSu30ManualAirborne()?Su30HighAlpha::rollDemand(ctlAileron)/(2*YsPi):ctlAileron),(IsSu30ManualAirborne()?GetRudderUserInput():GetRudder()),staVPitch,staVRoll,staVYaw);')
+ ')),ctlAileron,(IsSu30ManualAirborne()?GetRudderUserInput():GetRudder()),staVPitch,staVRoll,staVYaw);')
 patch('YSFLIGHT/src/ui/fsrunloop.cpp','pitchRate=%.6f highAlpha=%d','pitchRate=%.6f rollRate=%.6f yawRate=%.6f highAlpha=%d')
 patch('YSFLIGHT/src/ui/fsrunloop.cpp', 'return r.p()*180.0/YsPi;})(),int(p.IsSu30HighAlphaMode())', 'return r.p()*180.0/YsPi;})(),([&](){YsAtt3 r;p.GetRotationSpeed(r);return r.b()*180.0/YsPi;})(),([&](){YsAtt3 r;p.GetRotationSpeed(r);return r.h()*180.0/YsPi;})(),int(p.IsSu30HighAlphaMode())')
 print('Patched high-alpha manual control; no geometry/aircraft DAT changes')
