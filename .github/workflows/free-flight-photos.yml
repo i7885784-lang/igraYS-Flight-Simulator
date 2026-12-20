@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [Su57]
+        pair: [Su57, Su27, Su30SM, MiG29, Su34, Su47]
     env:
-      TAG: free-flight-19
+      TAG: free-flight-20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,14 +27,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-          for i in {1..55}; do gh run download 50625062123 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..55}; do gh run download 50628152923 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           python changes/free-flight/package.py 64
           python -m zipfile -e FreeFlight_x64.zip .
           for model in ${{ matrix.pair }}; do
             python changes/free-flight/film.py "$model" "$TAG" "$model"
-            python changes/free-flight/film.py "$model" Side "${model}Side"
             ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
-            "$ffmpeg" -loglevel error -framerate 15 -i "screenshots/Side/$model-%03d.jpg" -framerate 15 -i "screenshots/$TAG/$model-%03d.jpg" -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p" -c:v libx264 -crf 18 -preset fast -movflags +faststart Flare19.mp4
+            "$ffmpeg" -loglevel error -framerate 20 -i "screenshots/$TAG/$model-%03d.jpg" -vf format=yuv420p -c:v libx264 -crf 16 -preset fast -movflags +faststart "$model.mp4"
+            test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+            gh release upload "$TAG" "$model.mp4" --clobber
           done
-          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
-          gh release upload "$TAG" Flare19.mp4 --clobber
