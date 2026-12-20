@@ -314,7 +314,7 @@ before(cpp,'missilePos=staMatrix*missilePos;', '''if(wpnType==FSWEAPON_FLARE && 
         bankFlash[side]=ctime;
         double x=(j%2-.5)*.078,z=(j/2-2.5)*.081;
         missilePos.Set(sign*(bank->x+x),bank->y+bank->dx*x+bank->dz*z+.045,bank->z+z);
-        flareVel.Set(sign*(19+2*(j%3)),25+2*(j%2),-12);
+        flareVel.Set(sign*(14+2*(j%3)),16+2*(j%2),-22);
     }''')
 before(core+'wake_gl.h','if(distance>6000)return true;', (stage/'banks_gl.inc').read_text())
 path=gl+'fsweapongl.cpp'
