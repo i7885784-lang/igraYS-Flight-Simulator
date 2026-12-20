@@ -18,12 +18,12 @@ x,y,z={'Su57':(1.7,.597,-4.2),'Su30SM':(0,.237,-6.5),
  'Su47':(1.45,.303,-4),'MiG29':(2.45,.327,-1)}[model]
 speed,alt=182,650
 if scene=='fast':
- angle,zoom,action='29 7 50',16,'fast'
- speed,alt=293,135
+ angle,zoom,action='34 15 50',17,'fast'
+ speed,alt=293,76
  x,y,z=0,0,-2
 elif scene=='cabin':
  action='pull'
- speed,alt=219,460
+ speed,alt=185,460
 elif scene=='bank':
  angle,zoom,action='23 63 21',28,'flare'
 elif scene=='trail':
@@ -72,7 +72,7 @@ try:
  events={'flare':{9:(17,0),14:(70,0),24:(70,2),28:(17,2)},
          'roll':{16:(39,0),48:(39,2)},
          'fast':{},
-         'pull':{19:(40,0),42:(40,2)}}[action]
+         'pull':{19:(40,0),35:(40,2)}}[action]
  for i in range(100):
   time.sleep(max(0,start+i/20-time.monotonic()))
   if i in events:

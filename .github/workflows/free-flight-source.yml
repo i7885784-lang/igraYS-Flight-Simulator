@@ -44,3 +44,4 @@ jobs:
 # Include the current native roll check.
 # Include the flight-menu binding fix.
 # Ship telemetry video capture script.
+# Include final camera angles.
