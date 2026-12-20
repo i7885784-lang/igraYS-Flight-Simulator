@@ -21,16 +21,21 @@ if(type==FSWEAPON_FLARE)
     // The smoke enum is null in particle mode. This dedicated GL1 pass owns
     // both layers, so use the recorded path even in that mode.
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    const double burn=YsBound(lifeRemain/210.,0.,1.);
-    const double light=burn*burn*(3-2*burn);
+    const bool samples=trail && trail->trailUsed>0;
+    const double origin=samples?trail->trailTime[trail->trailBegin]:cTime;
+    const double elapsed=YsGreater(0.,cTime-origin);
+    const double seed=origin*17.;
+    const double burn=YsBound(lifeRemain/245.,0.,1.);
+    const double ignite=.28+.72*YsBound(elapsed/.13,0.,1.);
+    const double light=burn*burn*(3-2*burn)*ignite;
     if(trail && trail->trailUsed>0){
         YsVec3 last=pos;
         double age=0;
-        const double seed=trail->trailTime[trail->trailBegin]*17.;
+
         auto drift=[&](YsVec3 v,double t){
             const double phase=(cTime-t)*7+seed;
-            v.AddX(t*(.67*sin(phase)+.29*sin(phase*2.7)));
-            v.AddY(t*(.62+.54*cos(phase*.75)));
+            v.AddX(t*(1.13*sin(phase)+.39*sin(phase*2.7)));
+            v.AddY(t*(.87+.61*cos(phase*.75)));
             return v;
         };
         for(int j=trail->trailUsed-1;j>=0;--j){
@@ -51,9 +56,10 @@ if(type==FSWEAPON_FLARE)
                         const double h=(l-2)*.5;
                         for(int e=0;e<2;e++){
                             const double t=e?end:age,phase=(cTime-t)*23+seed;
-                            const double radius=(.22+1.55*t)*(.95+.16*sin(phase));
+                            const double start=YsBound((elapsed-t)/.22,0.,1.);
+                            const double radius=(.28+2.18*t)*(.94+.22*sin(phase))*(.36+.64*start);
                             const double heat=exp(-19*t)*light;
-                            const double a=(1-fabs(h))*(1-fabs(h))*(.46+.15*cos(phase*.42))*exp(-1.32*t)*(1-t/2.65);
+                            const double a=(1-fabs(h))*(1-fabs(h))*start*(.40+.16*cos(phase*.42))*exp(-1.14*t)*(1-t/2.65);
                             glColor4d(.88+.12*heat,.89-.24*heat,.93-.68*heat,a);
                             const auto vertex=(e?v:last)+normal*(h*radius);
                             glVertex3dv(vertex);
@@ -62,27 +68,46 @@ if(type==FSWEAPON_FLARE)
                     glEnd();
                 }
                 if(end>.10 && end<1.8){
-                    puff(v,1.9*end+.42,.88,.90,.94,.115*exp(-1.45*end));
+                    const double opacity=.12*exp(-1.35*end)*YsBound((elapsed-end)/.25,0.,1.);
+                    puff(v,2.1*end+.34,.88,.90,.94,opacity);
                 }
             }
             age=end;last=v;
         }
     }
     if(lifeRemain>YsTolerance){
-        const double flicker=.94+.055*sin(48*cTime+lifeRemain*.12);
-        // Alpha first so the sky cannot tint the hot core magenta.
-        puff(pos,1.75*flicker,1,.43,.09,.38*light);
-        puff(pos,.83*flicker,1,.56,.11,.95*light);
-        for(int j=7;j>=1;--j){
-            const double t=j/8.;
-            auto p=pos-vec*(t*.019);
-            p.AddY(.055*t*sin(55*cTime+j));
-            puff(p,.35-.24*t,1,.86-.45*t,.36-.26*t,light*(1-t)*.92);
+        const double flicker=.88+.09*sin(37*cTime+seed)+.05*cos(51*cTime-seed);
+        const double scale=flicker*(.80+.42*exp(-elapsed*1.6))*(.94+.08*cos(seed));
+        // A narrow tapered flame along the last part of the actual path.
+        // Keep the first flash at the outlet, never draw backwards through the skin.
+        const double span=YsSmaller(elapsed,.016);
+        for(int j=10;j>=0;--j){
+            double t=j*.095;
+            auto p=pos-vec*(span*t);
+            p.AddY(.085*t*sin(41*cTime+seed+8*t));
+            p.AddX(.061*t*cos(36*cTime+seed+6*t));
+            puff(p,(.44-.32*t)*scale,1,.95-.55*t,.72-.65*t,light*(1-t*t));
         }
+        // Short-lived incandescent specks detach from the flame and cool.
+        if(elapsed>.04){
+            glBegin(GL_LINES);
+            for(int j=0;j<9;++j){
+                const double t=fmod(elapsed*(3.8+j*.07)+j*.618,1.);
+                const double phi=seed+2.4*j;
+                const auto spread=YsVec3(cos(phi),sin(phi),.15)*(.23+.04*j);
+                const auto step=spread-vec*.014;
+                auto p=pos+step*t;
+                glColor4d(1,.86-.40*t,.25,light*(1-t)*.89);glVertex3dv(p);
+                p+=step*(.12+.05*t);
+                glColor4d(1,.33,.06,0);glVertex3dv(p);
+            }
+            glEnd();
+        }
+        puff(pos,.94*scale,1,.53,.14,.56*light);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE);
-        puff(pos,2.4*flicker,1,.39,.09,.12*light);
-        puff(pos,.55,1,.69,.22,.85*light);
-        puff(pos,.32,1,1,.84,light);
+        puff(pos,1.9*scale,1,.46,.12,.105*light);
+        puff(pos,.47*scale,1,.79,.43,.84*light);
+        puff(pos,.22*scale,1,1,.92,light);
     }
     glPopAttrib();
     return;
