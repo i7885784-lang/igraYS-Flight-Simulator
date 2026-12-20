@@ -1,9 +1,10 @@
-name: Su30SM roll response 17
+name: Su30SM roll response 18
 on:
   push:
     branches: [check-speed17]
 permissions:
   contents: read
+  actions: read
 jobs:
   speed:
     runs-on: windows-2022
@@ -18,7 +19,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download free-flight-17 -p FreeFlight_x64.zip
-          echo '43c5ec2f926c0534ac71563a21586cc1cccff75327afe10019408f779d69dd8f *FreeFlight_x64.zip' | sha256sum -c -
+          gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
+          for i in {1..55}; do gh run download 50579456987 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          python changes/free-flight/package.py 64
           python -m zipfile -e FreeFlight_x64.zip .
           python changes/free-flight/speed17.py ${{ matrix.model }}
