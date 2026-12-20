@@ -1,4 +1,4 @@
-name: Su30SM pitch response 17
+name: Su30SM roll response 17
 on:
   push:
     branches: [check-speed17]

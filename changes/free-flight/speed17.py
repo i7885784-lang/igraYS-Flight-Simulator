@@ -28,7 +28,7 @@ bits=64
 rt=Path('runtime').resolve()
 p=Path('profile').resolve()
 p.mkdir()
-script=(rt/'Start_Su30SM.script').read_text()+'\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:60\n'*240)
+script=(rt/'Start_Su30SM.script').read_text()+'\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\n'*240)
 (p/'speed.script').write_text(script)
 log=p/'log.txt'
 def samples():
@@ -44,10 +44,12 @@ with log.open('wb') as h:
   if mode=='show':toggle()
   else:time.sleep(.8)
   time.sleep(.4)
-  key(0x28,True)
-  time.sleep(1.35)
-  key(0x28,False)
+  key(0x27,True)
+  time.sleep(10.0)
+  key(0x27,False)
   time.sleep(4)
+  for l in log.read_text(errors="replace").splitlines():
+   if l.startswith(("V8LEADER ","V7REPORT ")): print(mode,l)
   for a in samples():
-   print('PITCH17',mode,*[a[k] for k in 't highAlpha speed elevator aoaDeg pitchRate rollRate yawRate tvLdeg'.split()])
+   print('ROLL17',mode,*[a[k] for k in 't highAlpha speed aileron aoaDeg pitchRate rollRate yawRate tvLdeg'.split()])
  finally:game.terminate()
