@@ -310,10 +310,10 @@ before(cpp,'su30HighAlphaMode=false;su30HaveAoaSample=false;', 'bankFlash[0]=ban
 before(cpp,'missilePos=staMatrix*missilePos;', '''if(wpnType==FSWEAPON_FLARE && slot<0 && staFlare>0)
     if(auto bank=GameBank()){
         const int side=staFlare%2,sign=side?1:-1;
-        const int j=bankCell[side]=(bankCell[side]+1)%12;
+        const int j=bankCell[side]=spentCells(side);
         bankFlash[side]=ctime;
-        double x=(j%2-.5)*.078,z=(j/2-2.5)*.081;
-        missilePos.Set(sign*(bank->x+x),bank->y+bank->dx*x+bank->dz*z+.045,bank->z+z);
+        double x=bank->column(j),z=bank->row(j);
+        missilePos=bank->point(side,x,z,.038);
         flareVel.Set(sign*(14+2*(j%3)),16+2*(j%2),-22);
     }''')
 before(core+'wake_gl.h','if(distance>6000)return true;', (stage/'banks_gl.inc').read_text())
