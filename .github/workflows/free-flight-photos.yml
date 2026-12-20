@@ -27,7 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-          for i in {1..55}; do gh run download 50635473785 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+          for i in {1..55}; do gh run download 50636350058 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
           python changes/free-flight/package.py 64
           python -m zipfile -e FreeFlight_x64.zip .
           for model in ${{ matrix.pair }}; do

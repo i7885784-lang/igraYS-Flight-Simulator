@@ -25,7 +25,7 @@ elif scene=='cabin':
  action='pull'
  speed,alt=185,460
 elif scene=='bank':
- angle,zoom,action='10 70 21',29 if model=='MiG29' else 26,'flare'
+ angle,zoom,action='10 70 21',32 if model=='MiG29' else 28,'flare'
 elif scene=='trail':
  angle,zoom,action='12 13 61',13,'flare'
  x,y,z=0,3,-7
