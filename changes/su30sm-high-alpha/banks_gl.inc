@@ -1,7 +1,13 @@
 if(!cabin && distance<85)if(auto b=p.GameBank()){
- glPushAttrib(GL_ENABLE_BIT|GL_CURRENT_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ glPushAttrib(GL_POLYGON_BIT|GL_ENABLE_BIT|GL_CURRENT_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  glDisable(GL_LIGHTING);glDisable(GL_TEXTURE_2D);glDisable(GL_CULL_FACE);
  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+ // At long camera distances millimetre layers quantize to the same depth.
+ // Paint the insert in order, testing against the airframe, not earlier decals.
+ if(b->count!=10){
+  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_FALSE);
+  glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-.5f,-2.f);
+ }
  glBegin(GL_QUADS);
  for(int side=0;side<2;side++){
   auto vertex=[&](double x,double z,double lift){
@@ -53,7 +59,7 @@ if(!cabin && distance<85)if(auto b=p.GameBank()){
     const double x=b->column(j),z=b->row(j),r=mig?.016:.027;
     const double age=now-p.bankFlash[side];
     const double heat=j==p.bankCell[side] && age>=0 && j<used?1-fade(age/.24):0;
-    if(distance>11){
+    if(distance>32){
      if(j<used)glColor3ub(24,30,34);else glColor3ub(147,154,151);
      rect(x,z,r*.8,r*.8,.009);continue;
     }
