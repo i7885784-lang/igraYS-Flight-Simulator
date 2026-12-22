@@ -39,22 +39,25 @@ struct Layout {
     Moments empty,full;
     double low,trans,high,highMach; // focus at M .5, .95, highMach
 };
-struct Feel { Layout layout; const char *name; double pitch,roll,yaw,range,fade,showAngle; };
+// Dimensionless game calibration. Low-q authority, pitch-rate damping,
+// roll braking, loss in loaded turns. These are not aircraft manual data.
+struct Handling {double slow,settle,brake,loaded;};
+struct Feel { Layout layout; const char *name; double pitch,roll,yaw,range,fade,showAngle; Handling handling; };
 inline const Feel *profile(const char *id)
 {
     static const Feel presets[]={
         {{4.8,10.8,{.295,.288,.282,.277,.273},.28,12.4,4.2,{145000,38000,175000},{185000,62000,235000},.30,.33,.40,1.5},
-         "SU-27_FLANKER", .93,1.00,.91,1.04,.26,64},
+         "SU-27_FLANKER", .93,1.00,.91,1.04,.26,64,{ .73,1.14,1.08,.14}},
         {{3.55,8.3,{.265,.262,.259,.257,.255},.25,9.6,3.1,{58000,15500,70000},{72000,22000,89000},.32,.35,.42,1.5},
-         "MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30,40},
+         "MIG-29_FULCRUM",1.14,1.30,1.09,.98,.30,40,{ .69,1.04,1.06,.12}},
         {{4.8,10.8,{.286,.281,.277,.273,.270},.30,12.4,4.1,{168000,41000,198000},{210000,66000,260000},.29,.32,.40,1.5},
-         "SU-30SM_CUSTOM",.98,.97,.94,1.10,.18,90},
+         "SU-30SM_CUSTOM",.98,.97,.94,1.10,.18,90,{ .84,1.12,1.12,.10}},
         {{4.85,11.4,{.268,.263,.259,.255,.251},.28,12.9,3.7,{225000,52000,265000},{295000,84000,360000},.31,.34,.41,1.5},
-         "SU-34_FULLBACK",.74,.72,.76,.93,.32,27},
+         "SU-34_FULLBACK",.74,.72,.76,.93,.32,27,{ .61,1.32,1.04,.20}},
         {{4.2,11.2,{.280,.276,.272,.268,.265},.35,13.0,4.5,{175000,56000,220000},{230000,92000,300000},.28,.31,.38,1.3},
-         "SU-47_BERKUT",1.05,1.14,.90,1.13,.12,52},
+         "SU-47_BERKUT",1.05,1.14,.90,1.13,.12,52,{ .81,1.10,1.09,.06}},
         {{5.4,9.2,{.298,.292,.287,.282,.278},.25,11.5,1.0,{138000,36000,165000},{182000,56000,225000},.30,.33,.41,1.6},
-         "SU-57_FELON",1.16,1.19,1.17,1.16,.15,98}
+         "SU-57_FELON",1.16,1.19,1.17,1.16,.15,98,{ .88,1.17,1.24,.08}}
     };
     for(const auto &p:presets) if(!std::strcmp(id,p.name)) return &p;
     return nullptr;
@@ -109,7 +112,9 @@ inline double margin(const Layout &g,const Balance &b,double mach)
 }
 inline double response(const Feel &p,double dry,double capacity,double fuel,double load,
                      double mach,double stall,double alpha,double stiffness,bool show,
-                     double &pitch,double &roll,double &yaw)
+                     double &pitch,double &roll,double &yaw,
+                     double pressure=18000,double gLoad=1,double pitchRate=0,
+                     double rollRate=0,double requestedRoll=0)
 {
     if(dry<=0 || capacity<0 || fuel<0 || load<0)return 1;
     const Layout &g=p.layout;
@@ -118,12 +123,26 @@ inline double response(const Feel &p,double dry,double capacity,double fuel,doub
     // at this reference mass, then divide by the current moments.
     const Balance ref=balance(g,dry,capacity,.5*capacity,0);
     double rollGain=ref.roll/b.roll;
+    const auto &h=p.handling;
+    // Keep the baseline low-speed cut-off in the engine. Ease in the
+    // aerodynamic authority between 1.5 and 14 kPa. TVC is applied later.
+    const double q=h.slow+(1-h.slow)*smooth((pressure-1500)/12500);
+    const double air=1-.12*smooth((mach-.8)/.65);
+    const double loss=p.fade*smooth(stall);
+    const double turn=smooth((std::fabs(gLoad-1)-1.5)/5.5);
+    // More braking torque during a reversal or when the stick unwinds.
+    // No brake below the commanded rate, no change to the steady rate.
+    const double brake=smooth((std::fabs(rollRate)-std::copysign(1.,rollRate)*requestedRoll)/1.6)
+                      *smooth(std::fabs(rollRate)/.8);
+    rollGain*=p.roll*air*q*(1-loss)*(1-h.loaded*turn)*(1+(h.brake-1)*brake);
+    yaw*=p.yaw*air*q*(1-.5*loss);
+    // Damp rate only. Do not command a bank, heading or pitch angle.
+    // Leave the post-stall pitch controller's own rate damping alone.
     if(!show){
-        const double air=1-.12*smooth((mach-.8)/.65);
-        const double loss=p.fade*smooth(stall);
-        pitch*=p.pitch*air;
-        rollGain*=p.roll*air*(1-loss);
-        yaw*=p.yaw*air*(1-.5*loss);
+        pitch-=2*(h.settle-1)*pitchRate*(1-smooth(stall));
+        pitch*=p.pitch*air*std::sqrt(q)*(1-.45*h.loaded*turn);
+    }else{
+        pitch*=(1+.55*(p.pitch-1))*std::sqrt(q);
     }
     // Incremental aerodynamic moment superimposed on the existing control
     // law. Fade beyond stall so it cannot force recovery during a display.

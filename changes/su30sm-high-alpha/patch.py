@@ -116,7 +116,8 @@ patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE)
                 const double stall=YsGreater(staAOA-chMaxAOA,chMinAOA-staAOA);
                 const double rollGain=FlightEffects::response(*feel,chCleanWeight,chMaxFuelLoad,staFuelLoad,GetPayloadWeight(),
                     staV/FsGetMachOne(staPosition.y()+staBaseElevation),stall/(YsPi/12),
-                    staAOA,kPitch,su30HighAlphaMode,staDVPitch,staDVRoll,staDVYaw);
+                    staAOA,kPitch,su30HighAlphaMode,staDVPitch,staDVRoll,staDVYaw,
+                    0.5*staRho*staV*staV,GetG(),staVPitch,staVRoll,inputROLL);
                 if(manualGameInput && ctlBankControllerSwitch!=YSTRUE)gameRollDamping=rollDecay*rollGain;
             }
         }

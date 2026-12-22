@@ -107,6 +107,33 @@ int main(){
   exercise(166.67,.02,true,0,p->showAngle*Pi/180);
   assert(p && FlightEffects::envelope(*p,.5)>FlightEffects::envelope(*p,1.8));
   const double dry=masses[index][0],cap=masses[index++][1];
+  // Same roll step and reversal, two modes and three tank states.
+  for(bool show:{false,true}){
+    double prior=999;
+    for(double f:{.2,.5,1.}){
+      double rate=0,angle=0;
+      for(int tick=0;tick<300;++tick){
+        const double target=tick<60?Pi:tick<120?-Pi:0;
+        double pitch=0,yaw=0,roll=3*(target-rate);
+        double damping=3*FlightEffects::response(*p,dry,cap,cap*f,0,.58,0,0,8,show,
+                            pitch,roll,yaw,24000,1,0,rate,target);
+        assert(pitch==0 && yaw==0);
+        angle+=FlightEffects::advanceRoll(rate,roll,damping,.01);
+        assert(fabs(rate)<=Pi);
+        if(tick==59){
+          assert(angle>0 && angle<prior);
+          prior=angle;
+          if(!show)std::cout<<id<<" fuel "<<f<<" bank@600ms "<<angle*180/Pi<<"\n";
+        }
+        if(tick==119)assert(rate<0);
+      }
+      assert(fabs(rate)<.15);
+    }
+    double x=1,y=1,z=1,a=1,b=1,c=1;
+    FlightEffects::response(*p,dry,cap,cap*.5,0,.4,0,0,8,show,x,y,z,18000);
+    FlightEffects::response(*p,dry,cap,cap*.5,0,.4,0,0,8,show,a,b,c,2200);
+    assert(x>a && y>b && z>c);
+  }
   const auto &g=p->layout;
   auto empty=FlightEffects::balance(g,dry,cap,0,0);
   auto full=FlightEffects::balance(g,dry,cap,cap,0);
