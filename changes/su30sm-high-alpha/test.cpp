@@ -25,6 +25,19 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(double k:{0.,.00001,3.,9.,15.}){
+    for(int fps:{5,15,30,60,144}){
+        double r=0,angle=0;
+        for(int i=0;i<fps*2;++i){
+            const double target=i<fps?3.:0.;
+            angle+=FlightEffects::advanceRoll(r,k*(target-r),k,1./fps);
+            assert(r>=0 && r<=3.000001);
+        }
+        const double expected=3*(1-exp(-k))*exp(-k);
+        assert(fabs(r-expected)<1e-9);
+        if(k>0)assert(fabs(angle-(3-expected/k))<1e-8);
+    }
+ }
  for(int i=1;i<=100;i++){double g=i*.01;assert(Wake::heatLevel(g,0,.2,1.22)>Wake::heatLevel(g-.01,0,.2,1.22));assert(Wake::heatLevel(g,1,.2,1.22)>Wake::heatLevel(g,0,.2,1.22));assert(Wake::heatLevel(g,0,.2,1.22)>Wake::heatLevel(g,0,1.3,1.22));}
  for(int i=0;i<6;i++){double gas=0,ab=0,last=0;for(int k=0;k<120;k++){double goal=k<60?1:0;gas=Wake::approach(gas,goal,.05,.37,.31);ab=Wake::approach(ab,goal,.05,.31,.27);double p=Wake::burn(Wake::jet(i),gas,.5,1.22,1,ab).power;assert(k<60?p>=last:p<=last);assert(fabs(p-last)<.3);last=p;}assert(last<.001);}
  for(int i=0;i<6;i++){const auto &j=Wake::jet(i);double x=0;for(int k=0;k<60;k++)x=Wake::advanceJet(x,1./60,j,1,.6,0);assert(x>2 && fabs(x-Wake::advanceJet(0,1,j,1,.6,0))<1e-10);assert(Wake::advanceJet(x,0,j,.9,.4,0)==x);}

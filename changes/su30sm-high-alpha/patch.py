@@ -9,7 +9,7 @@ def put(rel,s):
  p.write_text(s)
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h','#include "su30_nozzles.h"','#include "su30_nozzles.h"\n#include "su30_high_alpha.h"')
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h','double GetNozzleOpening() const { return staNozzleOpening; }','double GetNozzleOpening() const { return staNozzleOpening; }\n bool IsSu30HighAlphaMode() const { return su30HighAlphaMode; }\n void SetSu30HighAlphaMode(bool value) {su30HighAlphaMode=value;}')
-patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h','    Su30Nozzles::State su30Nozzles;','    bool su30HighAlphaMode=false, su30HaveAoaSample=false;\n    double su30PreviousAoa=0, su30AoaRate=0;\n    Su30Nozzles::State su30Nozzles;')
+patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h','    Su30Nozzles::State su30Nozzles;','    double gameRollDamping=-1; bool su30HighAlphaMode=false, su30HaveAoaSample=false;\n    double su30PreviousAoa=0, su30AoaRate=0;\n    Su30Nozzles::State su30Nozzles;')
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp','su30Nozzles.reset();staNozzleOpening=','su30HighAlphaMode=false;su30HaveAoaSample=false;su30AoaRate=0;su30PreviousAoa=0;su30Nozzles.reset();staNozzleOpening=')
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp','\t\t\tstaDVPitch=(inputAOA-staAOA)*kPitch-staVPitch*bPitch;','''\t\t\tstaDVPitch=(inputAOA-staAOA)*kPitch-staVPitch*bPitch;
             if(su30HighAlphaMode && GameShowAngle()>0 && IsOnGround()!=YSTRUE &&
@@ -47,6 +47,7 @@ patch('YSFLIGHT/src/vehicle/fsairplaneproperty.h',
 patch('YSFLIGHT/src/vehicle/fsairplaneproperty.cpp',
  '\t\tstaDVRoll=(inputROLL-staVRoll)*kRoll;',
  """\t\tstaDVRoll=(inputROLL-staVRoll)*kRoll;
+        double rollDecay=kRoll;
         if(manualGameInput && IsOnGround()!=YSTRUE)
         {
             // Neutral yaw input damps rotation without steering toward the velocity vector.
@@ -113,9 +114,10 @@ patch(cpp,anchor,'''        if(IsOnGround()!=YSTRUE)
             if(const auto *feel=FlightEffects::profile(GetIdentifier()))
             {
                 const double stall=YsGreater(staAOA-chMaxAOA,chMinAOA-staAOA);
-                FlightEffects::response(*feel,chCleanWeight,chMaxFuelLoad,staFuelLoad,GetPayloadWeight(),
+                const double rollGain=FlightEffects::response(*feel,chCleanWeight,chMaxFuelLoad,staFuelLoad,GetPayloadWeight(),
                     staV/FsGetMachOne(staPosition.y()+staBaseElevation),stall/(YsPi/12),
                     staAOA,kPitch,su30HighAlphaMode,staDVPitch,staDVRoll,staDVYaw);
+                if(manualGameInput && ctlBankControllerSwitch!=YSTRUE)gameRollDamping=rollDecay*rollGain;
             }
         }
 '''+anchor)
@@ -234,7 +236,7 @@ patch(cpp,anchor,'#endif\n'+anchor)
 
 # Main menu, shared by both Windows builds.
 gui='YSFLIGHT/src/gui/fsmenu'
-patch(gui+'.h','FsGuiDropList *languageChoice;', 'FsGuiDropList *languageChoice,*quickAir,*quickField;')
+patch(gui+'.h','FsGuiDropList *languageChoice;', 'FsGuiDropList *languageChoice,*quickAir,*quickField,*quickFuel,*quickRoute;')
 menu=(root/(gui+'.cpp')).read_text()
 a=menu.index('missionsBtn=AddTextButton(MkId("straightTest")')
 b=menu.index('controlsBtn=AddTextButton',a)
@@ -253,6 +255,12 @@ menu=menu[:a]+'''const wchar_t *aircraft[]={L"Су-27",L"МиГ-29",L"Су-30С�
     AddStaticText(0,FSKEY_NULL,L"Карта",6,1,YSFALSE);
     quickField=AddDropList(MkId("quickField"),FSKEY_NULL,"",maps.GetN(),maps,8,21,24,YSFALSE);
     quickField->SelectByString("CEDAR_BAY",YSTRUE);
+    const wchar_t *fuels[]={L"20%",L"50%",L"100%"};
+    quickFuel=AddDropList(MkId("quickFuel"),FSKEY_NULL,L"Топливо",3,fuels,3,6,6,YSTRUE);
+    quickFuel->Select(1);
+    const wchar_t *routes[]={L"Аэродром",L"Ущелье",L"Перевал"};
+    quickRoute=AddDropList(MkId("quickRoute"),FSKEY_NULL,L"В бухте",3,routes,3,11,11,YSFALSE);
+    quickRoute->Select(0);
     missionsBtn=AddTextButton(MkId("quickFly"),FSKEY_NULL,FSGUI_PUSHBUTTON,L"Быстрый старт",YSTRUE);
     if(0==maps.GetN())missionsBtn->Disable();
     '''+menu[a:]
@@ -274,7 +282,8 @@ menu=menu[:a]+'''    if(btn==missionsBtn)
         info.fieldName=field;
         info.playerAirInfo.typeName=types[id];
         info.playerAirInfo.weaponConfig.CleanUp();
-        info.playerAirInfo.fuel=50;
+        const int fuel=quickFuel->GetSelection();
+        info.playerAirInfo.fuel=(fuel==0?20:fuel==2?100:50);
         for(auto &wing:info.wingman)wing=YSFALSE;
         info.addComputerAircraft=YSFALSE;
         info.groupAirStart=info.groupFormation=info.groupMission=YSFALSE;
@@ -290,6 +299,12 @@ menu=menu[:a]+'''    if(btn==missionsBtn)
            YSOK==spawn.InterpretPosition(info.customStartPosition,att)){
             info.playerAirInfo.startPos=start;
             info.customStartHeading=-YsRadToDeg(att.h());
+        }
+        if(0==strcmp(field.Txt(),"CEDAR_BAY") && quickRoute->GetSelection()>0){
+            const bool pass=(quickRoute->GetSelection()==2);
+            info.customStartPosition.Set(pass?-6500.:0.,0.,pass?-3000.:5800.);
+            info.customStartHeight=pass?360.:180.;
+            info.customStartHeading=0.;
         }
         printf("QUICKFLIGHT %s %s\\n",types[id],field.Txt());
         info.flyImmediately=YSTRUE;
@@ -365,3 +380,14 @@ patch(sim,'if(auto show=FsGetAirshow(this))if(show->orbit)', '''if(scenicView &&
                 }
             }
             if(auto show=FsGetAirshow(this))if(show->orbit)''')
+
+patch(cpp,'void FsAirplaneProperty::CalculateRotationalAcceleration(void)\n{','void FsAirplaneProperty::CalculateRotationalAcceleration(void)\n{\n    gameRollDamping=-1;')
+patch(cpp,'staDVRoll+=effectiveness*chRollManConst*','rollDecay+=effectiveness*chRollManConst;\n                staDVRoll+=effectiveness*chRollManConst*')
+patch(cpp,'staVRoll=staVRoll+staDVRoll*dt;', '''double rollTravel;
+    if(gameRollDamping>=0)
+        rollTravel=FlightEffects::advanceRoll(staVRoll,staDVRoll,gameRollDamping,dt);
+    else {
+        staVRoll+=staDVRoll*dt;
+        rollTravel=staVRoll*dt;
+    }''')
+patch(cpp,'staAttitude.SetB(staAttitude.b()+staVRoll*dt);','staAttitude.SetB(staAttitude.b()+rollTravel);')

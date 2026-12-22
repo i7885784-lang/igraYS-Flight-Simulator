@@ -107,29 +107,43 @@ inline double margin(const Layout &g,const Balance &b,double mach)
         +(g.high-g.trans)*smooth((mach-.95)/(g.highMach-.95));
     return focus-b.cg;
 }
-inline void response(const Feel &p,double dry,double capacity,double fuel,double load,
+inline double response(const Feel &p,double dry,double capacity,double fuel,double load,
                      double mach,double stall,double alpha,double stiffness,bool show,
                      double &pitch,double &roll,double &yaw)
 {
-    if(dry<=0 || capacity<0 || fuel<0 || load<0)return;
+    if(dry<=0 || capacity<0 || fuel<0 || load<0)return 1;
     const Layout &g=p.layout;
     const Balance b=balance(g,dry,capacity,fuel,load);
     // DAT rates are calibrated at half fuel. Convert to equivalent torque
     // at this reference mass, then divide by the current moments.
     const Balance ref=balance(g,dry,capacity,.5*capacity,0);
+    double rollGain=ref.roll/b.roll;
     if(!show){
         const double air=1-.12*smooth((mach-.8)/.65);
         const double loss=p.fade*smooth(stall);
         pitch*=p.pitch*air;
-        roll*=p.roll*air*(1-loss);
+        rollGain*=p.roll*air*(1-loss);
         yaw*=p.yaw*air*(1-.5*loss);
     }
     // Incremental aerodynamic moment superimposed on the existing control
     // law. Fade beyond stall so it cannot force recovery during a display.
     pitch-=stiffness*alpha*margin(g,b,mach)*smooth(mach/.35)*(1-smooth(stall));
     pitch*=ref.pitch/b.pitch;
-    roll*=ref.roll/b.roll;
+    roll*=rollGain;
     yaw*=ref.yaw/b.yaw;
+    return rollGain;
+}
+
+// Integrate d(rate)/dt = torque/I - damping*rate with the current
+// controls fixed for this step. The initial acceleration includes nozzle torque.
+inline double advanceRoll(double &rate,double acceleration,double damping,double dt)
+{
+    const double x=dt*damping;
+    const double a=x<1e-4 ? 1-x*(.5-x/6) : -std::expm1(-x)/x;
+    const double b=x<1e-4 ? .5-x*(1./6-x/24) : (1-a)/x;
+    const double angle=dt*(rate+acceleration*dt*b);
+    rate+=acceleration*dt*a;
+    return angle;
 }
 }
 
