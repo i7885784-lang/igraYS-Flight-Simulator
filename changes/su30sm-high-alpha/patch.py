@@ -252,7 +252,7 @@ menu=menu[:a]+'''const wchar_t *aircraft[]={L"Су-27",L"МиГ-29",L"Су-30С�
     }
     AddStaticText(0,FSKEY_NULL,L"Карта",6,1,YSFALSE);
     quickField=AddDropList(MkId("quickField"),FSKEY_NULL,"",maps.GetN(),maps,8,21,24,YSFALSE);
-    quickField->SelectByString("NORTH_KYUSYU",YSTRUE);
+    quickField->SelectByString("CEDAR_BAY",YSTRUE);
     missionsBtn=AddTextButton(MkId("quickFly"),FSKEY_NULL,FSGUI_PUSHBUTTON,L"Быстрый старт",YSTRUE);
     if(0==maps.GetN())missionsBtn->Disable();
     '''+menu[a:]
@@ -279,7 +279,7 @@ menu=menu[:a]+'''    if(btn==missionsBtn)
         info.addComputerAircraft=YSFALSE;
         info.groupAirStart=info.groupFormation=info.groupMission=YSFALSE;
         info.customStart=YSTRUE;
-        info.customStartHeight=1000.0;
+        info.customStartHeight=(0==strcmp(field.Txt(),"CEDAR_BAY")?185.0:1000.0);
         info.customStartPosition=YsOrigin();
         info.customStartHeading=0.0;
         YsString start;
@@ -299,3 +299,69 @@ menu=menu[:a]+'''    if(btn==missionsBtn)
 '''+menu[b:]
 patch(gui+'.h','*missionsBtn;','*quickFlyBtn;')
 put(gui+'.cpp',menu.replace('missionsBtn','quickFlyBtn'))
+
+# Optional cameras. Keep flight controls, existing view cycle and sound independent.
+patch('YSFLIGHT/src/core/fssimulation.h','FSVIEWMODE mainWindowViewmode;','''FSVIEWMODE mainWindowViewmode;
+    int scenicView=0;
+    YsVec3 scenicEye;
+    double scenicLens=1.0;''')
+patch(sim,'viewMagUser=1.0;', 'scenicView=0;viewMagUser=1.0;')
+patch(sim,'if(rawKey==FSKEY_F9 && FsGetKeyState(FSKEY_CTRL)==YSTRUE',r'''if((rawKey==FSKEY_F2 || rawKey==FSKEY_F3 || rawKey==FSKEY_F4) &&
+                   YSTRUE==FsGetKeyState(FSKEY_SHIFT) && YSTRUE!=FsGetKeyState(FSKEY_CTRL) &&
+                   YSTRUE!=FsGetKeyState(FSKEY_ALT) && subMenu.GetSubMenu()==FSSUBMENU_NONE && GetPlayerAirplane())
+                {
+                    auto plane=GetPlayerAirplane();
+                    YsVec3 v;
+                    plane->Prop().GetVelocity(v);
+                    YsVec3 f(v.x(),0,v.z());
+                    if(f.GetSquareLength()<25.)f.Set(-sin(plane->GetAttitude().h()),0,cos(plane->GetAttitude().h()));
+                    f.Normalize();
+                    const YsVec3 right(f.z(),0,-f.x());
+                    scenicView=rawKey==FSKEY_F2?1:(rawKey==FSKEY_F3?2:3);
+                    mainWindowViewmode=FSOUTSIDEPLAYERPLANE;
+                    // Re-pressing the key sets a fresh mark ahead of the aircraft.
+                    scenicEye=plane->GetPosition()+v*3.0+right*62.0;
+                    const double ground=GetFieldElevation(scenicEye.x(),scenicEye.z());
+                    double h=YsGreater(0.,scenicEye.y()-ground);
+                    scenicEye.SetY(ground+(scenicView==3?4.5:YsGreater(5.,h-14.)));
+                    scenicLens=scenicView==3?YsBound(sqrt(h*h+3844.)*.063,4.,35.):4.;
+                    printf("SCENIC_VIEW %d\n",scenicView);fflush(stdout);
+                    SetIgnoreThisKeyHolding(rawKey);
+                    continue;
+                }
+                if(rawKey==FSKEY_F9 && FsGetKeyState(FSKEY_CTRL)==YSTRUE''')
+patch(sim,'case FSBTF_COCKPITVIEW:\n\t\t{\n\t\t\tconst auto previousViewMode=', '''case FSBTF_COCKPITVIEW:
+        {
+            scenicView=0;
+            const auto previousViewMode=''')
+patch(sim,'case FSBTF_OUTSIDEPLAYERVIEW:\n\t\tif(GetPlayerAirplane()!=NULL)', '''case FSBTF_OUTSIDEPLAYERVIEW:
+        if(scenicView && mainWindowViewmode==FSOUTSIDEPLAYERPLANE){scenicView=0;break;}
+        scenicView=0;
+        if(GetPlayerAirplane()!=NULL)''')
+patch(sim,'if(auto show=FsGetAirshow(this))if(show->orbit)', '''if(scenicView && mainWindowViewmode==mode && playerPlane==GetPlayerAirplane()){
+                const YsVec3 target=playerPlane->GetPosition();
+                YsVec3 eye=scenicEye;
+                double lens=scenicLens;
+                if(scenicView==1){
+                    // Follow the velocity, keeping the horizon steady through a roll.
+                    YsVec3 v;
+                    playerPlane->Prop().GetVelocity(v);
+                    if(v.GetSquareLength()<25.)v=playerPlane->GetAttitude().GetForwardVector();
+                    v.Normalize();
+                    YsVec3 right(v.z(),0,-v.x());
+                    if(right.GetSquareLength()<1e-6)right.Set(1,0,0);
+                    right.Normalize();
+                    eye=target-v*33.0+right*8.0+YsVec3(0,5.2,0);
+                    eye.SetY(YsGreater(eye.y(),GetFieldElevation(eye.x(),eye.z())+2.5));
+                    lens=2.15;
+                }
+                const auto ray=target-eye;
+                if(ray.GetSquareLength()>1.){
+                    actualViewMode.viewPoint=eye;
+                    actualViewMode.viewAttitude.SetForwardVector(ray);
+                    actualViewMode.viewTargetDist=ray.GetLength();
+                    actualViewMode.viewMagFix=lens/YsGreater(.01,viewMagUser);
+                    break;
+                }
+            }
+            if(auto show=FsGetAirshow(this))if(show->orbit)''')
