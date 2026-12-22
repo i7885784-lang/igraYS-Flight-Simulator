@@ -2,7 +2,7 @@ name: Pack and fly six scenarios
 on:
   push:
     branches: [feature/flight-effects]
-    paths: [.github/workflows/free-flight-01.yml, changes/free-flight/package.py, changes/free-flight/smoke.py]
+    paths: [.github/workflows/free-flight-01.yml, changes/free-flight/cedar.py, changes/free-flight/package.py, changes/free-flight/smoke.py]
 permissions:
   contents: write
   actions: read
@@ -27,10 +27,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          test "$(gh run view 50579649786 --json headSha --jq .headSha)" = fe3c34b4a3d36b31b88f0675ad6877be0df59967
+          test "$(gh run view 51104022786 --json headSha --jq .headSha)" = 16c26cbe9642c6cb8a97756a92b262c11b8f491d
           gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_${{ matrix.arch }}.zip
           for i in {1..55}; do
-            if gh run download 50579649786 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
+            if gh run download 51104022786 -n Su30SM-ControlBase-build-${{ matrix.bits }} -D built; then break; fi
             sleep 15
           done
           test -f built/build-info.json
@@ -41,6 +41,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh release view free-flight-18 --json isDraft --jq .isDraft)" = true || exit 1
+          test "$(gh release view free-flight-22 --json isDraft --jq .isDraft)" = true || exit 1
           sha256sum FreeFlight_${{ matrix.arch }}.zip
-          gh release upload free-flight-18 FreeFlight_${{ matrix.arch }}.zip --clobber
+          gh release upload free-flight-22 FreeFlight_${{ matrix.arch }}.zip --clobber

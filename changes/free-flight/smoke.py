@@ -40,7 +40,7 @@ for bat in sorted(rt.glob('Play_*.bat')):
     if bits==32:
         # Exercise the actual main dialog, including a non-default map.
         index=['Su27','MiG29','Su30SM','Su34','Su47','Su57'].index(model)
-        field='CRESCENT_ISLAND' if model=='Su34' else 'NORTH_KYUSYU'
+        field='CRESCENT_ISLAND' if model=='Su34' else 'CEDAR_BAY'
         select=f'GUI:SELECTN mainDlg quickAir {index}\n' if index else ''
         if model=='Su34':select+=f'GUI:SELECT mainDlg quickField {field}\n'
         original=original.split('FILE:OPEN')[0]+select+'GUI:CLICK mainDlg quickFly\nWAITFOR:FLYING\n'

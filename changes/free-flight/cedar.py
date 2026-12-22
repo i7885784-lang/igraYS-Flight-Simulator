@@ -1,0 +1,181 @@
+"""Cedar Bay. Bake static native Pict2, terrain and collidable scenery into a field."""
+from math import sin, cos, pi, hypot, exp
+from random import Random
+from collections import defaultdict
+
+def build():
+    rng=Random(882)
+    pick=rng.choice
+    uniform=rng.uniform
+    packs=[]; items=[]
+    def pack(kind,suffix,lines,x=0,z=0,lod=0):
+        name=f'cb{len(packs):04d}.{suffix}'
+        packs.extend([f'PCK "{name}" {len(lines)}',*lines])
+        items.extend([kind,f'FIL "{name}"',f'POS {x} 0 {z} 0 0 0','ID 0'])
+        if lod:items.append(f'LOD {lod}')
+        items.append('END')
+    ink=['Pict2']
+    def paint(c,points,limit=0):
+        ink.append('PLG')
+        if limit:ink.append(f'DST {limit}')
+        ink.append('COL %d %d %d'%c)
+        ink.extend('VER %.2f %.2f'%v for v in points)
+        ink.append('ENDO')
+    def rect(c,x,z,w,d,limit=0):
+        a,b=w/2,d/2
+        paint(c,[(x-a,z-b),(x+a,z-b),(x+a,z+b),(x-a,z+b)],limit)
+    def path(c,x,z,X,Z,width,limit=0):
+        k=width*.5/hypot(X-x,Z-z)
+        a,b=(Z-z)*k,(x-X)*k
+        paint(c,[(x-a,z-b),(X-a,Z-b),(X+a,Z+b),(x+a,z+b)],limit)
+    def shade(c,k):return tuple(min(255,round(v*k)) for v in c)
+    # Group objects by district so the native frustum and range tests discard whole batches.
+    tiles=defaultdict(list)
+    def face(c,*p,far=5700):
+        x,_,z=p[0]
+        tiles[int(x//600),int(z//600),far].append((c,p))
+    def box(x,z,w,d,h,c,roof,y=0):
+        a,b=w/2,d/2
+        lower=[(x-a,y,z-b),(x+a,y,z-b),(x+a,y,z+b),(x-a,y,z+b)]
+        upper=[(i,h,j) for i,_,j in lower]
+        for i,k in enumerate([.79,.92,1,.65]):
+            face(shade(c,k),lower[i-1],upper[i-1],upper[i],lower[i])
+        face(roof,*upper[::-1])
+        if not y:
+            paint((67,81,69),[(x-a,z-b),(x+a,z-b),(x+a+h*.72,z-b-h*.5),(x-a+h*.72,z-b-h*.5)])
+            paint((67,81,69),[(x+a,z-b),(x+a,z+b),(x+a+h*.72,z+b-h*.5),(x+a+h*.72,z-b-h*.5)])
+    def pine(x,z,h):
+        c=pick([(47,82,65),(53,89,61),(68,97,69),(63,100,74)])
+        r=h*.31
+        path((59,80,54),x,z,x+h*.77,z-h*.54,r*1.6,3300)
+        base=[(x+r*cos(i*pi/2),.2,z+r*sin(i*pi/2)) for i in range(4)]
+        for i in range(4):face(shade(c,[.9,.75,1,1.12][i]),base[i-1],(x,h,z),base[i],far=3400)
+    # Sheltered coast. Continuous strips mark shallow water and sand.
+    shore=[]
+    for z in range(-24000,24001,300):
+        x=780+190*sin(z*.0016)+115*cos(z*.0028)+max(0,abs(z)-3200)*.32
+        shore.append((round(x),z))
+    for (x,z),(X,Z) in zip(shore,shore[1:]):
+        paint((99,128,81),[(-24000,z),(x,z),(X,Z),(-24000,Z)])
+        for a,b,c in [(0,18,(202,191,148)),(18,30,(140,189,181)),(30,108,(62,146,153)),(108,340,(46,126,150))]:
+            paint(c,[(x+a,z),(x+b,z),(X+b,Z),(X+a,Z)])
+    # Patchwork farms, field tracks, irrigation ditches and windbreaks.
+    for i in range(-14,2):
+        for j in range(-17,17):
+            x=i*246+123; z=j*302+151
+            if i>=-2 and abs(z)<1650:continue
+            base=pick([(130,151,87),(142,151,88),(104,137,80),(165,158,96),(91,124,80),(116,145,86)])
+            rect(base,x,z,241,297)
+            for k in range(3):
+                rect(shade(base,uniform(.86,1.12)),x+80*(k-1),z,77,294)
+            if abs(x)<1250 and abs(z)<3400:
+                for k in range(-5,6):rect(shade(base,.90),x+k*20,z,2,286,1800)
+            if i<-2 and j%4==0:
+                for k in range(8):pine(x+uniform(-100,100),z-130+uniform(-4,4),uniform(8,19))
+    # Coastal route with paired carriageways, distance marks and feeder roads.
+    for x in (-515,515):
+        rect((158,150,119),x,0,23,10700)
+        rect((80,87,86),x,0,17,10700)
+        for k in (-7.6,7.6):rect((197,196,174),x+k,0,.4,10700)
+        for z in range(-3600,3600,25):rect((223,217,180),x,z,.48,10,2500)
+    for z in range(-4500,4900,900):
+        rect((97,100,92),-1990,z,2960,11)
+        if abs(z)>1700:rect((97,100,92),0,z,1030,11)
+    for i in range(-5,5):
+        for j in range(3):
+            x=-755-j*244;z=i*900+325
+            if rng.random()<.35:continue
+            rect((145,143,125),x,z,168,285)
+            rect((83,89,87),x,z,12,310)
+            for k in range(5):
+                for sign in (-1,1):
+                    box(x+sign*uniform(24,56),z+k*51-105,uniform(18,38),uniform(15,35),uniform(6,23),
+                        (202,196,176),pick([(107,118,124),(151,96,72),(96,110,113),(182,175,155)]))
+    # Airfield. Keep approach and runway clear.
+    grass=(119,145,90);asphalt=(69,75,78);white=(231,226,205);yellow=(239,184,57)
+    rect(grass,0,0,940,3310)
+    for i in range(-13,14):
+        rect((113,140,86),0,i*120,930,58)
+    rect((125,130,124),-279,0,261,1750)
+    rect((97,103,103),-129,0,26,2830)
+    rect(yellow,-129,0,.8,2820)
+    for z in (-1400,-865,-390,0,390,865,1400):
+        rect((96,102,103),-80,z,114,25)
+        rect(yellow,-80,z,108,.8)
+        rect(yellow,-55,z,1.6,22)
+    rect((104,108,100),0,0,72,2960)
+    rect(asphalt,0,0,60,2920)
+    for k in (-1,1):
+        rect(white,k*28,0,.9,2920)
+        for z in range(-1420,1421,60):
+            rect((205,208,186),k*34,z,1.6,3,2000)
+        for a in range(8):rect(white,(a-3.5)*5.8,k*1410,2.8,45)
+        for a in (750,900,1050,1200):
+            for side in (-1,1):
+                rect(white,side*16,k*a,7 if a==1050 else 3,35)
+        for x in (-6,6):
+            rect((56,62,64),x,k*1100,2.4,330)
+        for a in range(5):
+            for x in (-13,13):rect((239,208,117),x,k*(1490+30*a),3,3,2500)
+    for z in range(-1320,1321,60):rect(white,0,z,1.15,31)
+    for z in range(-800,801,160):
+        box(-357,z,86,109,20,(169,177,177),(196,206,202))
+        for dz in (-24,0,24):box(-313,z+dz,2,21,15,(77,92,102),(115,129,129))
+        for dx in (-20,0,20):box(-357+dx,z,5,96,20.8,(144,167,174),(148,171,178),20)
+        rect(yellow,-231,z,135,1)
+        for dz in (-40,40):
+            rect(yellow,-251,z+dz,57,1)
+            rect(yellow,-279,z+dz,1,28)
+    box(-190,295,21,21,39,(197,193,166),(228,222,193))
+    box(-190,295,35,34,42,(167,177,178),(203,200,193),39)
+    box(-190,295,32,31,50,(36,69,87),(202,209,204),42)
+    box(-190,295,35,34,52,(198,202,190),(226,219,196),50)
+    box(-190,295,1,1,68,(218,112,68),white,52)
+    for z in (-1050,1050):
+        for i in range(6):
+            box(-285+42*(i%3),z+42*(i//3),32,32,12,(203,197,173),(99,120,128))
+    for sign in (-1,1):
+        for j in range(12):
+            z=-1540+j*278
+            for k in range(11):pine(sign*uniform(420,455),z+k*11,uniform(10,22))
+    # Fishing harbour, piers, warehouses and a striped lighthouse.
+    for z in (-695,-505,-340):
+        rect((138,144,135),775,z,510,58)
+        for x in (565,640,715):box(x,z,54,30,12,(169,171,157),(124,95,78))
+        for x in range(780,990,24):box(x,z,17,9,7,pick([(168,77,59),(76,117,127),(196,166,99)]),(175,175,160))
+    for j in range(6):box(1008,-340,11,11,(j+1)*6,white if j%2==0 else (196,65,41),white,j*6)
+    box(1008,-340,15,15,40,(47,69,80),white,36)
+    pack('PC2','pc2',ink+['ENDPICT'])
+    for (i,j,lod),faces in tiles.items():
+        vertices={}; polys=[]
+        for c,p in faces:
+            ids=[vertices.setdefault(v,len(vertices)) for v in p]
+            a,b,d=p[:3]
+            u,v,w=[q-r for q,r in zip(b,a)]
+            l,m,n=[q-r for q,r in zip(d,a)]
+            normal=(v*n-w*m,w*l-u*n,u*m-v*l)
+            length=sum(q*q for q in normal)**.5
+            polys+=['F','V '+' '.join(map(str,ids)),'N 0 0 0 '+' '.join(f'{q/length:.5f}' for q in normal),'C %d %d %d 255'%c,'E']
+        pack('SRF','srf',['Surf']+['V %.2f %.2f %.2f'%v for v in vertices]+polys+['E'],lod=lod)
+    # Three ridgelines beyond the flat airport and an island across the bay.
+    for x,z,nx,nz,h in [(-12000,-10500,17,42,1690),(-3500,5500,9,18,1140),
+                         (-3500,-14500,9,18,980),(3800,-5000,10,21,780)]:
+        lines=['TerrMesh',f'NBL {nx} {nz}','TMS 500 500']
+        for j in range(nz+1):
+            for i in range(nx+1):
+                t=sin(pi*i/nx)*sin(pi*j/nz)
+                y=round(h*t*(.64+.16*sin(.7*j+i)+uniform(-.085,.25)))
+                c=(69,104,88) if y<420 else (85,111,111) if y<810 else (121,136,140)
+                line=f'BLO {y}'
+                if i<nx and j<nz:
+                    line+=pick([' R',' L'])
+                    for k in range(2):line+=' 1 %d %d %d'%shade(c,uniform(.86,1.11))
+                lines.append(line)
+        pack('TER','ter',lines+['END'],x,z)
+    items+=['RGN','ARE -30 -1460 30 1460','POS 0 0 0 0 0 0','ID 1','TAG "RUNWAY"','END',
+            'RGN','ARE -405 -875 -145 875','POS 0 0 0 0 0 0','ID 2','TAG "TAXIWAY"','END']
+    return ('\n'.join(['FIELD','FLDNAME CEDAR_BAY','GND 38 102 137','SKY 95 161 204',
+                         'DEFAREA LAND','BASEELV 0.00m','MAGVAR 0.00deg',*packs,*items])+'\n').encode()
+
+def starts():
+    return b'N RW36\nC POSITION 0m 1m -1400m\nC ATTITUDE 0deg 0deg 0deg\nC INITSPED 0m/s\nC CTLTHROT 0\nC CTLLDGEA TRUE\nN RW18\nC POSITION 0m 1m 1400m\nC ATTITUDE 180deg 0deg 0deg\nC INITSPED 0m/s\nC CTLTHROT 0\nC CTLLDGEA TRUE\n'
