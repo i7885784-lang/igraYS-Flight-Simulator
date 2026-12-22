@@ -81,7 +81,7 @@ def build():
                 rect(shade(base,pick([.88,1.08])),x+80*(k-1),z,77,294)
             if abs(x)<950 and abs(z)<3000:
                 layer=12
-                for k in range(-4,5):rect(shade(base,.90),x+k*20,z,2,286,1800)
+                for k in range(-3,4,2):rect(shade(base,.90),x+k*20,z,2,286,1800)
             if -8<i<-2 and j%5==0:
                 for k in range(3):pine(x+uniform(-100,100),z-130+uniform(-4,4),uniform(8,19))
     layer=20
@@ -98,13 +98,13 @@ def build():
     for z in range(-4500,4900,900):
         rect((97,100,92),-1990,z,2960,11)
         if abs(z)>1700:rect((97,100,92),0,z,1030,11)
-    for i in range(-4,4):
+    for i in range(-2,3):
         for j in range(3):
             x=-755-j*244;z=i*900+325
             if rng.random()<.35:continue
             rect((145,143,125),x,z,168,285)
             rect((83,89,87),x,z,12,310)
-            for k in range(3):
+            for k in range(2):
                 for sign in (-1,1):
                     box(x+sign*uniform(24,56),z+k*79-80,uniform(18,38),uniform(15,35),uniform(6,23),
                         (202,196,176),pick([(107,118,124),(151,96,72),(96,110,113),(182,175,155)]))
@@ -196,6 +196,32 @@ def build():
         for x in range(780,990,24):box(x,z,17,9,7,pick([(168,77,59),(76,117,127),(196,166,99)]),(175,175,160))
     for j in range(6):box(1008,-340,11,11,(j+1)*6,white if j%2==0 else (196,65,41),white,j*6)
     box(1008,-340,15,15,40,(47,69,80),white,36)
+    # A quiet first stretch gives time to line up before the first bend.
+    def gorge(z):
+        d=max(0,z-8500)
+        return -435*(1-cos(d/1240))+98*sin(d/637)
+    def passage(z):
+        d=max(0,z-250)
+        return -6500+740*sin(d/1840)-290*sin(d/720)
+    for axis,start,stop in [(gorge,4600,20600),(passage,-15000,23000)]:
+        def stream(z):return axis(z)+33*sin(z/277)+18*cos(z/161)
+        for z in range(start,stop,200):
+            x,X=stream(z),stream(z+200)
+            for layer,w,c in [(90,82,(166,159,127)),(91,67,(61,136,146)),(92,43,(50,116,133))]:
+                # Join consecutive strips without gaps.
+                a=w*(1+.17*sin(z/371))*.5
+                b=w*(1+.17*sin((z+200)/371))*.5
+                paint(c,[(x-a,z),(x+a,z),(X+b,z+200),(X-b,z+200)])
+            layer=93
+            side=1 if (z//1600)%2 else -1
+            if (z//200)%5 in (0,1):
+                for k in range(3):
+                    t=z+k*21
+                    pine(stream(t)+side*uniform(68,96),t,uniform(12,24))
+    # Small riverside refuge with a landing stage.
+    for j in range(3):
+        box(-127,7020+46*j,18,25,9,(204,185,158),(155,71,49))
+    rect((143,129,111),-115,7000,125,7)
     groups=defaultdict(list)
     for (level,tile,limit,color),pts in batches.items():
         groups[level,tile,limit].append((color,pts))
@@ -218,21 +244,49 @@ def build():
             length=sum(q*q for q in normal)**.5
             polys+=['F','V '+' '.join(map(str,ids)),'N 0 0 0 '+' '.join(f'{q/length:.5f}' for q in normal),'C %d %d %d 255'%c,'E']
         pack('SRF','srf',['Surf']+['V %.2f %.2f %.2f'%v for v in vertices]+polys+['E'],lod=lod)
-    # Three ridgelines beyond the flat airport and an island across the bay.
-    for x,z,nx,nz,h in [(-12000,-10500,17,42,1690),(-3500,5500,9,18,1140),
-                         (-3500,-14500,9,18,980),(3800,-5000,10,21,780)]:
-        lines=['TerrMesh',f'NBL {nx} {nz}','TMS 500 500']
+    # Native height fields also drive the collision surface. Keep their edges
+    # identical across tiles and leave flat valley cells to the ground drawing.
+    def mountain(x0,z0,nx,nz,dx,dz,alt):
+        heights={}
         for j in range(nz+1):
             for i in range(nx+1):
-                t=sin(pi*i/nx)*sin(pi*j/nz)
-                y=round(h*t*(.64+.16*sin(.7*j+i)+uniform(-.085,.25)))
-                c=(69,104,88) if y<420 else (85,111,111) if y<810 else (121,136,140)
-                line=f'BLO {y}'
-                if i<nx and j<nz:
-                    line+=pick([' R',' L'])
-                    for k in range(2):line+=' 1 %d %d %d'%shade(c,uniform(.86,1.11))
-                lines.append(line)
-        pack('TER','ter',lines+['END'],x,z)
+                y=round(alt(x0+i*dx,z0+j*dz)) if 0<i<nx and 0<j<nz else 0
+                heights[i,j]=max(0,y)
+        for J in range(0,nz,10):
+            for I in range(0,nx,12):
+                a,b=min(nx-I,12),min(nz-J,10)
+                lines=['TerrMesh',f'NBL {a} {b}',f'TMS {dx} {dz}']
+                for j in range(J,J+b+1):
+                    for i in range(I,I+a+1):
+                        y=heights[i,j]
+                        line=f'BLO {y}'
+                        if i<I+a and j<J+b:
+                            r,t,u=heights[i+1,j],heights[i,j+1],heights[i+1,j+1]
+                            h=(y+r+t+u)/4
+                            slope=hypot((r+u-y-t)/(2*dx),(t+u-y-r)/(2*dz))
+                            c=(67,101,72) if h<410 else (64,89,80)
+                            if h>820 or slope>.94:c=(122,126,119)
+                            if h>1180 and slope<1.35:c=(163,169,168)
+                            if h>1390 and slope<1.12:c=(221,230,233)
+                            s=1+.19*sin(i*.62+j*.44)+uniform(-.072,.072)
+                            line+=pick([' R',' L'])
+                            for k in range(2):line+=' %d %d %d %d'%(int(h>0),*shade(c,s*uniform(.955,1.04)))
+                        lines.append(line)
+                pack('TER','ter',lines+['END'],x0+I*dx,z0+J*dz)
+    def wall(x,z,axis,width,scale):
+        d=abs(x-axis)-width
+        if d<=0:return 0
+        shoulder=min(1,d/1210)
+        folds=.78+.15*sin(z/540+x/735)+.09*cos(x/283-z/388)+.065*sin(x/175+z/201)
+        return scale*folds*shoulder*uniform(.91,1.1)
+    mountain(-3500,4600,20,40,250,400,lambda x,z:
+        wall(x,z,gorge(z),290+47*sin(z/517),1630)*min(1,(z-4600)/1100,(20600-z)/1400))
+    mountain(-12500,-15000,24,76,375,500,lambda x,z:
+        wall(x,z,passage(z),500+123*cos(z/760),2080)*min(1,abs(z+9300)/1200,abs(z-10400)/1100))
+    mountain(-3500,-15000,18,21,250,500,lambda x,z:
+        wall(x,z,-750+650*sin(z/1760),420,1160))
+    mountain(3800,-5000,10,21,500,500,lambda x,z:
+        1080*sin(pi*(x-3800)/5000)*sin(pi*(z+5000)/10500)*uniform(.61,1.04))
     items+=['RGN','ARE -30 -1460 30 1460','POS 0 0 0 0 0 0','ID 1','TAG "RUNWAY"','END',
             'RGN','ARE -405 -875 -145 875','POS 0 0 0 0 0 0','ID 2','TAG "TAXIWAY"','END']
     return ('\n'.join(['FIELD','FLDNAME CEDAR_BAY','GND 38 102 137','SKY 95 161 204',

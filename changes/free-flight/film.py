@@ -20,6 +20,9 @@ x,y,z=0,0,0
 old=scene=='before'
 field='ATSUGI_AIRBASE' if old else 'CEDAR_BAY'
 xyz='-408m 85m -2314m' if old else '0m 85m -2350m'
+if scene=='canyon':xyz='0m 180m 5800m'
+if scene=='ridge':xyz='-6500m 360m -3000m'
+if scene=='valley':xyz='0m 115m 6500m'
 heading=-10 if old else 0
 angle=f'{15+heading} 9 44'
 zoom=13
@@ -59,12 +62,12 @@ try:
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
  time.sleep(.3)
- mode={'chase':1,'pass':2,'ground':3}.get(scene)
+ mode={'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
   time.sleep(.1)
   u.keybd_event(112+mode,0,0,0)
-  time.sleep(.15)
+  time.sleep(.6)
   u.keybd_event(112+mode,0,2,0)
   u.keybd_event(16,0,2,0)
   wait(f'SCENIC_VIEW {mode}',4)
@@ -79,7 +82,7 @@ try:
  times=re.findall(r'V7REPORT time=([0-9.]+)',report)
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
- if scene in ('before','after','lite'):
+ if scene in ('before','after','lite','ridge','canyon'):
   time.sleep(2)
   strip=ImageGrab.grab(bbox=(0,0,1024,768))
   strip.save(scene+'.png')

@@ -42,6 +42,8 @@ for bat in sorted(rt.glob('Play_*.bat')):
         index=['Su27','MiG29','Su30SM','Su34','Su47','Su57'].index(model)
         field='CRESCENT_ISLAND' if model=='Su34' else 'CEDAR_BAY'
         select=f'GUI:SELECTN mainDlg quickAir {index}\n' if index else ''
+        if model=='Su57':select+='GUI:SELECTN mainDlg quickRoute 1\nGUI:SELECTN mainDlg quickFuel 0\n'
+        if model=='Su27':select+='GUI:SELECTN mainDlg quickRoute 2\nGUI:SELECTN mainDlg quickFuel 2\n'
         if model=='Su34':select+=f'GUI:SELECT mainDlg quickField {field}\n'
         original=original.split('FILE:OPEN')[0]+select+'GUI:CLICK mainDlg quickFly\nWAITFOR:FLYING\n'
         aircraft=(rt/f'{model}_Play.yfs').read_text().split('AIRPLANE ')[1].split()[0]
