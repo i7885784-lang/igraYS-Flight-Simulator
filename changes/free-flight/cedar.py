@@ -57,7 +57,13 @@ def build():
         x=780+190*sin(z*.0016)+115*cos(z*.0028)+max(0,abs(z)-3200)*.32
         shore.append((round(x),z))
     for (x,z),(X,Z) in zip(shore,shore[1:]):
-        paint((99,128,81),[(-24000,z),(x,z),(X,Z),(-24000,Z)])
+        # Leave a cutout for the runway corridor. Avoid filling a pixel
+        # several times with textured grass underneath the asphalt.
+        if -1500<=z<1500:
+            rect((99,128,81),-12235,z+150,23530,300)
+            paint((99,128,81),[(470,z),(x,z),(X,Z),(470,Z)])
+        else:
+            paint((99,128,81),[(-24000,z),(x,z),(X,Z),(-24000,Z)])
         for a,b,c in [(0,18,(202,191,148)),(18,30,(140,189,181)),(30,108,(62,146,153)),(108,340,(46,126,150))]:
             paint(c,[(x+a,z),(x+b,z),(X+b,Z),(X+a,Z)])
     layer=10
@@ -68,7 +74,7 @@ def build():
             if i>=-2 and abs(z)<1650:continue
             base=pick([(130,151,87),(142,151,88),(104,137,80),(165,158,96),(91,124,80),(116,145,86)])
             layer=10
-            rect(base,x,z,241,297)
+            if abs(x)>=1750 or abs(z)>=3500:rect(base,x,z,241,297)
             layer=11
             if abs(x)<1750 and abs(z)<3500:
               for k in range(3):
@@ -105,10 +111,22 @@ def build():
     layer=40
     # Airfield. Keep approach and runway clear.
     grass=(119,145,90);asphalt=(69,75,78);white=(231,226,205);yellow=(239,184,57)
-    rect(grass,0,0,940,3310)
+
     layer=41
-    for i in range(-13,14):
-        rect((113,140,86),0,i*120,930,58)
+    for i in range(-25,25):
+        color=grass if i%2 else (112,139,84)
+        z=i*60+30
+        rect(color,253,z,434,60)
+        rect(color,-89,z,106,60)
+        if abs(z)<870:
+            rect(color,-439.75,z,60.5,60)
+            rect(color,-132.25,z,32.5,60)
+        else:
+            rect(color,-293,z,354,60)
+    for k in (-1,1):
+        rect(grass,0,k*1490,72,20)
+        rect((104,108,100),0,k*1470,72,20)
+        rect((104,108,100),33*k,0,6,2920)
     layer=50
     rect((125,130,124),-279,0,261,1750)
     rect((97,103,103),-129,0,26,2830)
@@ -120,7 +138,7 @@ def build():
         rect(yellow,-80,z,108,.8)
         rect(yellow,-55,z,1.6,22)
     layer=60
-    rect((104,108,100),0,0,72,2960)
+
     layer=60.5
     rect(asphalt,0,0,60,2920)
     layer=61
@@ -137,6 +155,13 @@ def build():
         for a in range(5):
             for x in (-13,13):rect((239,208,117),x,k*(1490+30*a),3,3,2500)
     for z in range(-1320,1321,60):rect(white,0,z,1.15,31)
+    # Distinct threshold numerals seen on both approaches (36 and 18).
+    for sign,code in [(-1,"36"),(1,"18")]:
+        for ox,digit in zip((-6,6),code):
+            for seg,(dx,dz,bx,bz) in enumerate([(0,10,8,2),(4,5,2,10),(4,-5,2,10),
+                        (0,-10,8,2),(-4,-5,2,10),(-4,5,2,10),(0,0,8,2)]):
+                if str(seg) in {'3':'01236','6':'023456','1':'12','8':'0123456'}[digit]:
+                    rect(white,-sign*(ox+dx),sign*(1353-dz),bx,bz)
     layer=70
     for z in range(-800,801,160):
         box(-357,z,86,109,20,(169,177,177),(196,206,202))

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [before, after, chase, pass, ground]
+        pair: [before, after, lite, chase, pass, ground]
     env:
       TAG: free-flight-22
     steps:

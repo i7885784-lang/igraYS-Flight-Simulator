@@ -12,6 +12,7 @@ out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
 cfg=rt/'config/flight.cfg'
 cfg.write_bytes(cfg.read_bytes().replace(b'FRMPERSEC FALSE',b'FRMPERSEC TRUE'))
+if scene=='lite':cfg.write_bytes(cfg.read_bytes().replace(b'GDTEXTURE TRUE',b'GDTEXTURE FALSE'))
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 # Camera framing only. The aircraft flies from the shipped air start.
@@ -78,7 +79,7 @@ try:
  times=re.findall(r'V7REPORT time=([0-9.]+)',report)
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
- if scene in ('before','after'):
+ if scene in ('before','after','lite'):
   time.sleep(2)
   strip=ImageGrab.grab(bbox=(0,0,1024,768))
   strip.save(scene+'.png')
