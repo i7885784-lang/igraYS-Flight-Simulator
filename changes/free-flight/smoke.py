@@ -8,7 +8,7 @@ def toggle():
  u.SetForegroundWindow(window)
  time.sleep(.2)
  key(0x59,True)
- time.sleep(.65 if bits==32 else .3)
+ time.sleep(.7)
  key(0x59,False)
  time.sleep(.3)
 
@@ -50,6 +50,10 @@ for bat in sorted(rt.glob('Play_*.bat')):
     profile=root/model
     profile.mkdir()
     cfg=rt/('config-su30' if model=='Su30SM' else 'config')
+    if bits==32 and model=='Su57':
+        cfg=rt/'config-lite'
+        assert 'GDTEXTURE FALSE' in (cfg/'flight.cfg').read_text()
+        assert 'config-lite' in (root/'START_LITE.bat').read_text()
     assert 'OPENDEMO FALSE' in (cfg/'option.cfg').read_text()
     assert '-configdir' in command and '-userdir' in command
     log=root/(model+'.log')
