@@ -1,0 +1,41 @@
+name: Compare Su-30SM recovery against release 18
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/check-views.yml, changes/su30sm-control-base/check_native.py]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  roll:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [18,22]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            changes/su30sm-high-alpha
+            changes/su30sm-nozzle-vector
+            changes/su30sm-control-base
+            dist/su30sm-nozzle-vector
+      - run: pip install Pillow
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51104022786 -n Su30SM-ControlBase-build-64 -D work/built
+          if [[ ${{ matrix.version }} == 18 ]];then
+            gh release download free-flight-18 -p FreeFlight_x64.zip
+            python - <<'PY'
+          from pathlib import Path
+          import zipfile,hashlib,json
+          data=zipfile.ZipFile("FreeFlight_x64.zip").read("runtime/ysflight64_gl1.exe")
+          dst=Path("work/built")
+          (dst/"ysflight64_gl1.exe").write_bytes(data)
+          (dst/"build-info.json").write_text(json.dumps({"exe_sha256":hashlib.sha256(data).hexdigest()}))
+          PY
+          fi
+          python changes/su30sm-control-base/check_native.py 64

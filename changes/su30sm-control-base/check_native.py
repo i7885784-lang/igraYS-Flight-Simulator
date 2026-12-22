@@ -80,7 +80,13 @@ try:
   print('Show peak',peak,flush=True)
   assert 65.5<peak<=91,('Positive limiter outside tolerance',peak)
   assert abs(float(high[-1]['aoaDeg']))<20,'No recovery'
-  assert max(abs(float(s['rollRate'])) for s in high)<135,'Excessive roll rate'
+  # The restored v18 native roll law follows MXIPTROL. Keep the
+  # release-to-neutral and rudder checks independent of the command limit.
+  config=(rt/'aircraft/su30sm.dat').read_text(errors='replace')
+  rated=float(re.search(r'(?m)^MXIPTROL\s+([0-9.]+)deg',config)[1])
+  peakRoll=max(abs(float(s['rollRate'])) for s in high)
+  print('Rated, peak, released roll rate',rated,peakRoll,high[-1]['rollRate'],flush=True)
+  assert 1<peakRoll<=rated*1.02,'Roll response outside aircraft envelope'
   assert abs(float(high[-1]['rollRate']))<3,'Roll not damped'
   assert max(abs(float(s['rudder'])) for s in high)<.001,'Uncommanded rudder saturation'
   assert states[0]['highAlpha']=='0' and states[-1]['highAlpha']=='0'
