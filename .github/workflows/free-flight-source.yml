@@ -2,7 +2,7 @@ name: Free flight corresponding sources
 on:
   push:
     branches: [feature/flight-effects]
-    paths: [.github/workflows/free-flight-source.yml]
+    paths: [.github/workflows/free-flight-source.yml, changes/free-flight/cedar.py]
 permissions:
   contents: write
   actions: read

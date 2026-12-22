@@ -14,13 +14,14 @@ def build():
         items.extend([kind,f'FIL "{name}"',f'POS {x} 0 {z} 0 0 0','ID 0'])
         if lod:items.append(f'LOD {lod}')
         items.append('END')
-    ink=['Pict2']
+    # Batch coplanar quads by material within each painter's layer. Split
+    # only short-range details into cells for native frustum and LOD culling.
+    batches=defaultdict(list)
+    layer=0
     def paint(c,points,limit=0):
-        ink.append('PLG')
-        if limit:ink.append(f'DST {limit}')
-        ink.append('COL %d %d %d'%c)
-        ink.extend('VER %.2f %.2f'%v for v in points)
-        ink.append('ENDO')
+        assert len(points)==4
+        tile=tuple(int(u//1000) for u in points[0]) if limit else ()
+        batches[layer,tile,limit,c].extend(points)
     def rect(c,x,z,w,d,limit=0):
         a,b=w/2,d/2
         paint(c,[(x-a,z-b),(x+a,z-b),(x+a,z+b),(x-a,z+b)],limit)
@@ -59,52 +60,70 @@ def build():
         paint((99,128,81),[(-24000,z),(x,z),(X,Z),(-24000,Z)])
         for a,b,c in [(0,18,(202,191,148)),(18,30,(140,189,181)),(30,108,(62,146,153)),(108,340,(46,126,150))]:
             paint(c,[(x+a,z),(x+b,z),(X+b,Z),(X+a,Z)])
+    layer=10
     # Patchwork farms, field tracks, irrigation ditches and windbreaks.
-    for i in range(-14,2):
-        for j in range(-17,17):
+    for i in range(-11,2):
+        for j in range(-14,14):
             x=i*246+123; z=j*302+151
             if i>=-2 and abs(z)<1650:continue
             base=pick([(130,151,87),(142,151,88),(104,137,80),(165,158,96),(91,124,80),(116,145,86)])
+            layer=10
             rect(base,x,z,241,297)
-            for k in range(3):
-                rect(shade(base,uniform(.86,1.12)),x+80*(k-1),z,77,294)
-            if abs(x)<1250 and abs(z)<3400:
-                for k in range(-5,6):rect(shade(base,.90),x+k*20,z,2,286,1800)
-            if i<-2 and j%4==0:
-                for k in range(8):pine(x+uniform(-100,100),z-130+uniform(-4,4),uniform(8,19))
+            layer=11
+            if abs(x)<1750 and abs(z)<3500:
+              for k in range(3):
+                rect(shade(base,pick([.88,1.08])),x+80*(k-1),z,77,294)
+            if abs(x)<950 and abs(z)<3000:
+                layer=12
+                for k in range(-4,5):rect(shade(base,.90),x+k*20,z,2,286,1800)
+            if -8<i<-2 and j%5==0:
+                for k in range(3):pine(x+uniform(-100,100),z-130+uniform(-4,4),uniform(8,19))
+    layer=20
     # Coastal route with paired carriageways, distance marks and feeder roads.
     for x in (-515,515):
+        layer=20
         rect((158,150,119),x,0,23,10700)
+        layer=21
         rect((80,87,86),x,0,17,10700)
+        layer=22
         for k in (-7.6,7.6):rect((197,196,174),x+k,0,.4,10700)
-        for z in range(-3600,3600,25):rect((223,217,180),x,z,.48,10,2500)
+        for z in range(-3300,3300,32):rect((223,217,180),x,z,.48,10,2500)
+    layer=30
     for z in range(-4500,4900,900):
         rect((97,100,92),-1990,z,2960,11)
         if abs(z)>1700:rect((97,100,92),0,z,1030,11)
-    for i in range(-5,5):
+    for i in range(-4,4):
         for j in range(3):
             x=-755-j*244;z=i*900+325
             if rng.random()<.35:continue
             rect((145,143,125),x,z,168,285)
             rect((83,89,87),x,z,12,310)
-            for k in range(5):
+            for k in range(3):
                 for sign in (-1,1):
-                    box(x+sign*uniform(24,56),z+k*51-105,uniform(18,38),uniform(15,35),uniform(6,23),
+                    box(x+sign*uniform(24,56),z+k*79-80,uniform(18,38),uniform(15,35),uniform(6,23),
                         (202,196,176),pick([(107,118,124),(151,96,72),(96,110,113),(182,175,155)]))
+    layer=40
     # Airfield. Keep approach and runway clear.
     grass=(119,145,90);asphalt=(69,75,78);white=(231,226,205);yellow=(239,184,57)
     rect(grass,0,0,940,3310)
+    layer=41
     for i in range(-13,14):
         rect((113,140,86),0,i*120,930,58)
+    layer=50
     rect((125,130,124),-279,0,261,1750)
     rect((97,103,103),-129,0,26,2830)
+    layer=50.5
     rect(yellow,-129,0,.8,2820)
+    layer=51
     for z in (-1400,-865,-390,0,390,865,1400):
         rect((96,102,103),-80,z,114,25)
         rect(yellow,-80,z,108,.8)
         rect(yellow,-55,z,1.6,22)
+    layer=60
     rect((104,108,100),0,0,72,2960)
+    layer=60.5
     rect(asphalt,0,0,60,2920)
+    layer=61
     for k in (-1,1):
         rect(white,k*28,0,.9,2920)
         for z in range(-1420,1421,60):
@@ -118,6 +137,7 @@ def build():
         for a in range(5):
             for x in (-13,13):rect((239,208,117),x,k*(1490+30*a),3,3,2500)
     for z in range(-1320,1321,60):rect(white,0,z,1.15,31)
+    layer=70
     for z in range(-800,801,160):
         box(-357,z,86,109,20,(169,177,177),(196,206,202))
         for dz in (-24,0,24):box(-313,z+dz,2,21,15,(77,92,102),(115,129,129))
@@ -137,7 +157,13 @@ def build():
     for sign in (-1,1):
         for j in range(12):
             z=-1540+j*278
-            for k in range(11):pine(sign*uniform(420,455),z+k*11,uniform(10,22))
+            for k in range(7):pine(sign*uniform(420,455),z+k*11,uniform(10,22))
+    layer=80
+    # Broken rows beyond the thresholds continue the optic flow.
+    for sign in (-1,1):
+        for j in range(9):
+            for k in range(4):
+                pine(sign*uniform(160,226),1760+j*243+k*15,uniform(10,20))
     # Fishing harbour, piers, warehouses and a striped lighthouse.
     for z in (-695,-505,-340):
         rect((138,144,135),775,z,510,58)
@@ -145,7 +171,17 @@ def build():
         for x in range(780,990,24):box(x,z,17,9,7,pick([(168,77,59),(76,117,127),(196,166,99)]),(175,175,160))
     for j in range(6):box(1008,-340,11,11,(j+1)*6,white if j%2==0 else (196,65,41),white,j*6)
     box(1008,-340,15,15,40,(47,69,80),white,36)
-    pack('PC2','pc2',ink+['ENDPICT'])
+    groups=defaultdict(list)
+    for (level,tile,limit,color),pts in batches.items():
+        groups[level,tile,limit].append((color,pts))
+    for (level,tile,limit) in sorted(groups):
+        ink=['Pict2']
+        for color,pts in groups[level,tile,limit]:
+            ink+=['QDR','COL %d %d %d'%color]
+            ink.extend('VER %.2f %.2f'%v for v in pts)
+            ink.append('ENDO')
+        pack('PC2','pc2',ink+['ENDPICT'],lod=limit)
+
     for (i,j,lod),faces in tiles.items():
         vertices={}; polys=[]
         for c,p in faces:

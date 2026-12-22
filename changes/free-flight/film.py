@@ -10,6 +10,8 @@ exe=rt/'ysflight64_gl1.exe'
 out=root/'screenshots'/sys.argv[2]
 out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
+cfg=rt/'config/flight.cfg'
+cfg.write_bytes(cfg.read_bytes().replace(b'FRMPERSEC FALSE',b'FRMPERSEC TRUE'))
 profile=root/'profiles'/scene
 (profile/'config').mkdir(parents=True,exist_ok=True);(profile/'config/option.cfg').write_text('OPENDEMO FALSE\nFONTHEIGHT 18\nLANGUAGE "FILE:ru.uitxt"\n')
 # Camera framing only. The aircraft flies from the shipped air start.
@@ -76,6 +78,11 @@ try:
  times=re.findall(r'V7REPORT time=([0-9.]+)',report)
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
+ if scene in ('before','after'):
+  time.sleep(2)
+  strip=ImageGrab.grab(bbox=(0,0,1024,768))
+  strip.save(scene+'.png')
+  print('FPS sample after two seconds without capture')
 finally:
  for code in (70,17,37,39,40):u.keybd_event(code,0,2,0)
  game.terminate()

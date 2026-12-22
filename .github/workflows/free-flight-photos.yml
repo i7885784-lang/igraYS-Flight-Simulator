@@ -40,3 +40,4 @@ jobs:
           "$ffmpeg" -loglevel error -framerate 24 -i screenshots/take/%03d.jpg -vf "crop=1024:640:0:64,format=yuv420p" -c:v libx264 -crf 18 -preset fast -movflags +faststart "$scene.mp4"
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
           gh release upload "$TAG" "$scene.mp4" --clobber
+          if [[ -f "$scene.png" ]];then gh release upload "$TAG" "$scene.png" --clobber;fi
