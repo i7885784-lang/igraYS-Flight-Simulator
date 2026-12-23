@@ -25,7 +25,7 @@ xyz='-408m 85m -2314m' if old else '0m 85m -2350m'
 if pilot or scene=='canyon':xyz='0m 180m 5800m'
 if scene=='ridge' or scene==model:xyz='-6500m 360m -3000m'
 if scene=='valley':xyz='0m 115m 6500m'
-if wind:xyz='-6500m 1180m -3200m'
+if wind:xyz='0m 850m 4500m'
 heading=-10 if old else 0
 angle=f'{15+heading} 9 44'
 zoom=13
@@ -90,8 +90,7 @@ try:
    wait(f'AIR_SETTING {level}',5)
    time.sleep(.22)
   gust(1)
-  gust(2)
- mode={model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
+ mode=1 if wind else {model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
   time.sleep(.1)
@@ -109,7 +108,7 @@ try:
    for n,key,up in ((21,40,0),(38,40,2),(82,39,0),(94,39,2),(111,37,0),(123,37,2)):
     if i==n:u.keybd_event(key,0,up,0)
   if wind:
-   for n,key,up in ((55,39,0),(119,39,2)):
+   for n,key,up in ((30,39,0),(122,39,2)):
     if i==n:u.keybd_event(key,0,up,0)
   if scene=='chase' and i in (38,70):u.keybd_event(39,0,0 if i==38 else 2,0)
   if scene==model:
@@ -124,6 +123,7 @@ try:
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
  if wind:
+  gust(2)
   gust(0)
   rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report[startlog:].splitlines() if line.startswith('MODELCHECK ')]
   aoa=[float(r['aoaDeg']) for r in rows]
@@ -132,6 +132,10 @@ try:
   rates=[float(r['rollRate']) for r in rows]
   print('POWER',model,'throttle',rows[0]['throttle'],rows[-1]['throttle'],'AB samples',sum(r['ab']=='1' for r in rows),'peak roll',max(map(abs,rates)),'end',rates[-1],flush=True)
   assert all(r['active']=='1' for r in rows) and min(speeds)>0
+  # Integrate measured body-axis rate, not Euler bank (wraps at +/-180).
+  ts=[float(r['t']) for r in rows]
+  travel=sum((b-a)*(x+y)*.5 for a,b,x,y in zip(ts,ts[1:],rates,rates[1:]))
+  print('TRAVEL',model,round(travel,1),'largest sample gap',max(b-a for a,b in zip(ts,ts[1:])),flush=True)
   assert max(map(abs,rates))>20 and any(r['ab']=='1' for r in rows)
  if scene==model or pilot:
   rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report.splitlines() if line.startswith('MODELCHECK ')]

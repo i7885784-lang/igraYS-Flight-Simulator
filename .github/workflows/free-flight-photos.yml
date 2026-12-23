@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [wind-Su27, wind-MiG29, wind-Su30SM, wind-Su34, wind-Su47, wind-Su57]
+        pair: [wind-Su27, wind-MiG29, wind-Su30SM, wind-Su34, wind-Su47, wind-Su57, pilot-Su57]
     env:
-      TAG: free-flight-26
+      TAG: free-flight-27
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,11 +31,11 @@ jobs:
             gh release download free-flight-18 -p FreeFlight_x64.zip
           else
             gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-            for i in {1..55}; do gh run download 51251471131 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+            for i in {1..55}; do gh run download 51322241238 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
             python changes/free-flight/package.py 64
           fi
           python -m zipfile -e FreeFlight_x64.zip .
-          model="${scene#wind-}"
+          model="${scene#*-}"
           if [[ $scene == canyon || $scene == after ]]; then model=Su57; fi
           python changes/free-flight/film.py "$model" take "$scene"
           ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
