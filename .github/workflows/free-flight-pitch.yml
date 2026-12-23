@@ -25,5 +25,5 @@ jobs:
         run: |
           arch=x64
           if [[ ${{ matrix.bits }} == 32 ]]; then arch=x86; fi
-          for i in {1..55}; do gh release download free-flight-27 -p "FreeFlight_$arch.zip" && break; sleep 15; done
+          for i in {1..55}; do gh release download free-flight-28 -p "FreeFlight_$arch.zip" && break; sleep 15; done
           python changes/free-flight/pitch.py ${{ matrix.bits }} ${{ matrix.model }}
