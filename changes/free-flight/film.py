@@ -25,7 +25,7 @@ xyz='-408m 85m -2314m' if old else '0m 85m -2350m'
 if pilot or scene=='canyon':xyz='0m 180m 5800m'
 if scene=='ridge' or scene==model:xyz='-6500m 360m -3000m'
 if scene=='valley':xyz='0m 115m 6500m'
-if wind:xyz='-6500m 640m -3200m'
+if wind:xyz='-6500m 1180m -3200m'
 heading=-10 if old else 0
 angle=f'{15+heading} 9 44'
 zoom=13
@@ -33,7 +33,7 @@ action='roll'
 scenario=(rt/(model+'_Play.yfs')).read_text()
 for key,value in [('FIELDNAM',field+' 0 0 0 0 0 0 FALSE LOADAIR:FALSE'),
                   ('AIRPCMND ATTITUDE',str(heading)+'deg 0deg 0deg'),
-                  ('AIRPCMND POSITION',xyz),('AIRPCMND INITSPED','158m/s' if wind else '200m/s')]:
+                  ('AIRPCMND POSITION',xyz),('AIRPCMND INITSPED','215m/s' if wind else '200m/s')]:
  scenario=re.sub('(?m)^'+key+r' .*$',key+' '+value,scenario)
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
@@ -89,12 +89,6 @@ try:
    wait(f'AIR_SETTING {level}',5)
    time.sleep(.22)
   gust(1)
-  gust(2)
-  if model in ('Su30SM','Su57'):
-   u.keybd_event(89,0,0,0)
-   time.sleep(.6)
-   u.keybd_event(89,0,2,0)
-   wait('SU30_HIGH_ALPHA enabled=1',4)
  mode={model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
@@ -112,8 +106,9 @@ try:
   if pilot:
    for n,key,up in ((21,40,0),(38,40,2),(82,39,0),(94,39,2),(111,37,0),(123,37,2)):
     if i==n:u.keybd_event(key,0,up,0)
-  if wind and i in (27,65):
-   u.keybd_event(40,0,0 if i==27 else 2,0)
+  if wind:
+   for n,key,up in ((3,9,0),(10,9,2),(12,81,0),(62,81,2),(55,39,0),(119,39,2)):
+    if i==n:u.keybd_event(key,0,up,0)
   if scene=='chase' and i in (38,70):u.keybd_event(39,0,0 if i==38 else 2,0)
   if scene==model:
    # One timed reversal, then neutral. Log actual aircraft response.
@@ -132,7 +127,10 @@ try:
   aoa=[float(r['aoaDeg']) for r in rows]
   speeds=[float(r['speed']) for r in rows]
   print('FLOW',model,'samples',len(rows),'speed start,min,end',speeds[0],min(speeds),speeds[-1],'aoa peak,end',max(aoa),aoa[-1],flush=True)
-  assert all(r['active']=='1' for r in rows) and max(aoa)>5 and min(speeds)>0
+  rates=[float(r['rollRate']) for r in rows]
+  print('POWER',model,'throttle',rows[0]['throttle'],rows[-1]['throttle'],'AB samples',sum(r['ab']=='1' for r in rows),'peak roll',max(map(abs,rates)),'end',rates[-1],flush=True)
+  assert all(r['active']=='1' for r in rows) and min(speeds)>0
+  assert max(map(abs,rates))>20 and any(r['ab']=='1' for r in rows)
  if scene==model or pilot:
   rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report.splitlines() if line.startswith('MODELCHECK ')]
   rates=[float(r['rollRate']) for r in rows]
@@ -148,7 +146,7 @@ try:
   strip.save(scene+'.png')
   print('FPS sample after two seconds without capture')
 finally:
- for code in (70,17,37,39,40):u.keybd_event(code,0,2,0)
+ for code in (9,81,70,17,37,39,40):u.keybd_event(code,0,2,0)
  game.terminate()
  game.wait(timeout=20)
  h.close()

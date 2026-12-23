@@ -5,7 +5,7 @@ from clean_wings import clean
 
 BASE={32:'8d0ca475cefdf07ac96500ba0685bafe7c6585c4d760bd885b3f61dc0cc20d0a',
       64:'dcf6aa2385e7b5d1bd132d562bd66422d7a3663f78597a4d513ef8098325dc07'}
-TAG='free-flight-25'
+TAG='free-flight-26'
 URL='https://github.com/i7885784-lang/igraYS-Flight-Simulator/releases/download/'+TAG+'/'
 # Game balance presets. Upper and lower lift shoulders and full-stick demand.
 CURVES={'su27':(21,-15,24),'mig29':(19,-14,22),'su30sm':(22,-16,24),
