@@ -1,3 +1,4 @@
+#include "flow.h"
 #include "pilot_view.h"
 #include "jet.h"
 #include "wake.h"
@@ -107,6 +108,31 @@ int main(){
  int index=0;
  for(auto id:{"SU-27_FLANKER","MIG-29_FULCRUM","SU-30SM_CUSTOM","SU-34_FULLBACK","SU-47_BERKUT","SU-57_FELON"}){
   auto p=FlightEffects::profile(id);
+  auto shape=Flow::polar(*p);
+  const double rad=Flow::deg;
+  for(int hz:{5,30,120}){
+    Flow::Wings wing;
+    double step=1./hz;
+    for(int t=0;t<hz;++t)wing.step(step,shape,150,20*rad,.25,0,-15*rad,21*rad);
+    assert(wing.left>wing.right);
+    for(int t=0;t<hz;++t)wing.step(step,shape,150,45*rad,0,0,-15*rad,21*rad);
+    assert(wing.mean()>.99);
+    for(int t=0;t<2*hz;++t)wing.step(step,shape,150,4*rad,0,0,-15*rad,21*rad);
+    assert(wing.mean()<.001);
+    Flow::Gust air;
+    for(int i=0;i<hz*10;++i)air.update(step,2,0,i*step*150,160,.4,.15);
+    assert(air.x>0 && fabs(air.y)<5);
+    for(int i=0;i<hz*20;++i)air.update(step,0,0,0,160,.4,.15);
+    assert(fabs(air.x)+fabs(air.y)+fabs(air.z)<.00001);
+  }
+  auto cd=[&](double angle){
+    double a=angle*rad;
+    double cl=Flow::lift(a,-15*rad,21*rad,.08,4.,Flow::smooth((angle-19)/shape.delay));
+    return Flow::drag(shape,62,a,0,cl,.02,.02+.45*std::pow(Flow::limit(a,.785),2),Flow::smooth((angle-19)/shape.delay));
+  };
+  assert(cd(90)>cd(60) && cd(60)>cd(45) && cd(45)>cd(20) && cd(20)>cd(5));
+  for(int j=-1800;j<1800;++j)assert(cd(j*.1)>0 && fabs(cd(j*.1)-cd((j+1)*.1))<.015);
+  std::cout<<id<<" drag sample 20/45/90 "<<cd(20)<<" "<<cd(45)<<" "<<cd(90)<<"\n";
   assert(Wake::wing(id) && Wake::wing(id)->tip>Wake::wing(id)->root);
   assert(p && p->showAngle>0);
   for(double dt:{.005,.016,.04,.08,.15,.25}){

@@ -445,3 +445,70 @@ patch(sim,'const YsAtt3 &neutAtt=playerPlane->Prop().GetNeutralHeadDirection();'
 patch(sim,'air->Prop().GetCockpitPosition(localViewPos);','''air->Prop().GetCockpitPosition(localViewPos);
         if(pilotMotion && air==pilotOwner)
             localViewPos+=YsVec3(pilotHead.side.value,pilotHead.up.value,pilotHead.forward.value);''')
+
+# Air-relative velocity is integrated by YSFlight; subtract changes in
+# gust velocity and add the same local wind exactly once to ground motion.
+put(vehicle+'flow.h',(stage/'flow.h').read_text())
+hdr=vehicle+'fsairplaneproperty.h'
+patch(hdr,'#include "su30_high_alpha.h"','#include "su30_high_alpha.h"\n#include "flow.h"')
+patch(hdr,'double gameRollDamping=-1;', '''Flow::Wings wingFlow;
+    Flow::Gust localWind;
+    int airSetting=0;
+    double betaFlow=0;
+    double gameRollDamping=-1;''')
+patch(hdr,'bool JetRunning(int i) const {','''int CycleAir(){return airSetting=(airSetting+1)%3;}
+ bool JetRunning(int i) const {''')
+patch(cpp,'su30HighAlphaMode=false;su30HaveAoaSample=false;', 'wingFlow=Flow::Wings();localWind=Flow::Gust();airSetting=0;betaFlow=0;su30HighAlphaMode=false;su30HaveAoaSample=false;')
+patch(cpp,'CalculateCurrentState();\n\tCalculateFuelConsumption(dt);','''const auto *flowJet=FlightEffects::profile(GetIdentifier());
+    if(flowJet && (airSetting || localWind.strength>1e-6)){
+        const YsVec3 previous(localWind.x,localWind.y,localWind.z);
+        localWind.update(dt,airSetting,staPosition.x(),staPosition.z(),staPosition.y()-staGndElevation,
+                         staGndNormal.x(),staGndNormal.z());
+        if(IsOnGround()!=YSTRUE)staVelocity+=previous-YsVec3(localWind.x,localWind.y,localWind.z);
+    }
+    CalculateCurrentState();
+    if(flowJet && IsOnGround()!=YSTRUE){
+        YsVec3 v;
+        staAttitude.MulInverse(v,staVelocity);
+        betaFlow=std::atan2(v.x(),std::hypot(v.y(),v.z()));
+        wingFlow.step(dt,Flow::polar(*flowJet),staV,staAOA,betaFlow,staVRoll,chMinAOA,chMaxAOA);
+    }else {wingFlow=Flow::Wings();betaFlow=0;}
+    CalculateFuelConsumption(dt);''')
+patch(cpp,'driftVec=weather.GetWind();','driftVec=weather.GetWind()+YsVec3(localWind.x,localWind.y,localWind.z);')
+patch(cpp,'if(chMinAOA<=aoa && aoa<=chMaxAOA)','''if(FlightEffects::profile(GetIdentifier()) && chMaxAOA>0 && chMinAOA<0){
+            cl=Flow::lift(aoa,chMinAOA,chMaxAOA,chClZero,chClSlope,wingFlow.mean())*(1+chClFlap*staFlap);
+        }
+        else if(chMinAOA<=aoa && aoa<=chMaxAOA)''')
+patch(cpp,'if(chHasSpoiler==YSTRUE)\n\t{\n\t\tcd=', '''if(const auto *fp=FlightEffects::profile(GetIdentifier())){
+        const double base=cd-chCdConst*nomAOA*nomAOA;
+        const double cl=Flow::lift(aoa,chMinAOA,chMaxAOA,chClZero,chClSlope,wingFlow.mean())*(1+chClFlap*staFlap);
+        cd=Flow::drag(Flow::polar(*fp),chWingArea,aoa,betaFlow,cl,base,cd,wingFlow.mean());
+    }
+    if(chHasSpoiler==YSTRUE)
+    {
+        cd=''')
+patch(cpp,'staTotalAerodynamicForce=vLift+vThrust;', '''if(const auto *fp=FlightEffects::profile(GetIdentifier())){
+        // Two unit vectors orthogonal to the relative air velocity.
+        const double ca=cos(staAOA),sa=sin(staAOA),cb=cos(betaFlow),sb=sin(betaFlow);
+        const double side=-.5*staRho*staV*staV*chWingArea*.38*Flow::polar(*fp).fin*sb*cb;
+        vLift=YsVec3(0,ca,sa)*(lift*cb*cb)+YsVec3(cb,sa*sb,-ca*sb)*side;
+    }
+    staTotalAerodynamicForce=vLift+vThrust;''')
+patch(cpp,'if(manualGameInput && ctlBankControllerSwitch!=YSTRUE)gameRollDamping=rollDecay*rollGain;', '''if(manualGameInput && ctlBankControllerSwitch!=YSTRUE){
+                    gameRollDamping=rollDecay*rollGain;
+                    const double pressure=FlightEffects::smooth(staRho*staV*staV/18000.);
+                    const double fin=Flow::polar(*feel).fin;
+                    const double slip=sin(betaFlow)*cos(staAOA);
+                    staDVYaw-=pressure*fin*1.35*slip*(1-.65*wingFlow.mean());
+                    staDVRoll-=pressure*(1.45*Flow::limit(staAOA/.16,1.)*(wingFlow.left-wingFlow.right)+.27*slip);
+                }''')
+patch(sim,'if(rawKey==FSKEY_F1 && YSTRUE==FsGetKeyState(FSKEY_SHIFT)',r'''if(rawKey==FSKEY_F6 && YSTRUE==FsGetKeyState(FSKEY_SHIFT) &&
+                   YSTRUE!=FsGetKeyState(FSKEY_CTRL) && YSTRUE!=FsGetKeyState(FSKEY_ALT) &&
+                   subMenu.GetSubMenu()==FSSUBMENU_NONE && GetPlayerAirplane()){
+                    int level=GetPlayerAirplane()->Prop().CycleAir();
+                    AddTimedMessage(level==1?"Wind: light":level==2?"Wind: gusty":"Wind: calm");
+                    printf("AIR_SETTING %d\n",level);fflush(stdout);
+                    SetIgnoreThisKeyHolding(rawKey);
+                    continue;
+                }
+                if(rawKey==FSKEY_F1 && YSTRUE==FsGetKeyState(FSKEY_SHIFT)''')
