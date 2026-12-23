@@ -28,6 +28,41 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(const auto &fit:FlightPower::fits){
+   const auto &p=*FlightEffects::profile(fit.id);
+   auto shape=Flow::polar(p);
+   Flow::Wings a,b,c;
+   for(int i=0;i<180;i++){
+     a.step(1./60,shape,135,.67,.23,0,-.25,.4);
+     b.step(1./60,shape,135,.67,-.23,0,-.25,.4);
+     c.step(1./60,shape,135,.67,0,0,-.25,.4);
+   }
+   assert(a.spin<-.2 && b.spin>.2 && fabs(a.spin+b.spin)<1e-8 && c.spin==0);
+   const double onset=a.spin;
+   for(int i=0;i<180;i++)a.step(1./60,shape,160,.04,0,0,-.25,.4);
+   assert(a.mean()<.001 && fabs(a.spin)<.001);
+   const double high=FlightPower::available(fit,11000,.9,0,1);
+   assert(high>.3 && high<.55 && FlightPower::available(fit,0,0,0,0)==1);
+   assert(FlightPower::available(fit,11000,.9,1,1)<high);
+   assert(FlightPower::fuelFlow(fit,1,1,.45,6.5,high)>FlightPower::fuelFlow(fit,1,0,.45,6.5,high));
+   auto w=Wake::wing(fit.id);
+   for(double rh:{.18,.82}){
+    Wake::Flow cloud;
+    double visible=0,peak=0;
+    for(int i=1;i<960;++i){
+     double m=.86+.02*i/60.,v=335*m;
+     auto l=Wake::intensity(2,1,m,.56*v*v,1000,rh,2900,w);
+     cloud.step(1./60,v,m-.02/60,m,l,true,w);
+     if(cloud.level.cone>.05)visible+=1./60;
+     peak=std::fmax(peak,cloud.level.cone);
+    }
+    if(rh<.2)assert(peak==0);
+    else{
+      assert(peak>.8 && visible>2.8 && visible<5.7);
+      std::cout<<fit.id<<" cloud "<<visible<<" thrust@11km "<<high<<" departure "<<onset<<"\n";
+    }
+   }
+ }
  PilotView::Chase c; for(int i=0;i<120;i++)c.step(1./60,0,0,210,0,0);
  assert(c.ready && c.z.value==1 && c.distance.value==0);
  c.step(.04,30,30,210,7,30);assert(c.x.value>0 && c.x.value<.14 && c.distance.value>0);

@@ -168,16 +168,20 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
   const double progress=flow.pass;
   const double grow=fade(progress/.39);
   const double shed=fade((progress-.58)/.42);
-  const double start=w.lexZ+.75;
+  const auto e=expansion(w);
+  const double start=w.lexZ+e.origin;
   const double length=start-w.back+1.6;
-  const double shift=length*(.08+.16*grow+.58*shed);
+  const double shift=length*(.035+.08*grow+.39*shed);
   const double span=w.tip-w.lexX;
   const int rings=distance<220?9:6;
   for(int j=0;j<rings;j++){
-   const double u=(j+.5)/rings;
-   const int count=(int)((15+24*u)*(rings/9.));
+   // Advect material along the shell, without sliding the entire
+   // expansion off the airframe. Stagger the wrap to avoid visible bands.
+   const int count=distance<220?27:18;
    for(int i=0;i<count;i++){
     const int seed=71*j+i;
+    const double phase=(j+hash(i+201))/rings+flow.travel*(.27+.055*hash(i+321))/length;
+    const double u=phase-floor(phase);
     const double a=(i+j*.382+hash(seed)*.23)*6.2831853/count;
     const double lateral=cos(a),vertical=sin(a);
     // Two scales of travelling ripples break up the rim without rotating
@@ -186,12 +190,12 @@ static void mist(const Frame &f,const Wing &w,const Levels &l,const V &eye,
                        +.09*sin(9*a+18*u-flow.travel*.163);
     const double radius=.68*w.lexX+u*span*(.61+.62*grow+.17*shed)
                         +.46*(hash(seed+70)-.5)+ripple*u;
-    const double x=radius*lateral*(1+.18*(1-u));
-    const double y=radius*vertical*(.51+.50*u);
-    const double sweep=(w.front-w.tipFront)*lateral*lateral*u*.33;
+    const double x=e.width*radius*lateral*(1+.18*(1-u));
+    const double y=e.height*radius*vertical*(.51+.50*u);
+    const double sweep=(w.front-w.tipFront)*lateral*lateral*u*e.sweep;
     const double z=start-length*u*.79-sweep+ripple+.72*(hash(seed+461)-.5);
     const double size=(.82+1.47*u)*(.9+.28*hash(seed+901))*(9./rings);
-    const double density=l.cone*fade(u*6)*fade((1-u)*2.65)*(.235+.06*hash(seed+109));
+    const double density=l.cone*fade(u*6)*fade((1-u)*2.65)*(.21+.08*hash(seed+109));
     c.puff(f.at(x,y,z)+aft*shift,size,size*.89,a+u+flow.travel*.017,density);
    }
   }
@@ -271,8 +275,8 @@ static bool draw(const FsAirplane &a,double now,const V &eye,const V &wind,bool 
  // The engine adds wind drift separately to ground position. GetVelocity
  // already returns air-relative velocity. Only detached trails drift with wind.
  const double q=.5*FsGetAirDensity(pos.y())*speed*speed;
- Levels target=intensity(deg,p.GetG(),mach,q,pos.y(),sat(wet+.16*sat(fog)),9.80665*p.GetTotalWeight()/w->area);
- s.flow.step(dt,speed,s.previousMach,mach,target,p.IsOnGround()!=YSTRUE);
+ Levels target=intensity(deg,p.GetG(),mach,q,pos.y(),sat(wet+.16*sat(fog)),9.80665*p.GetTotalWeight()/w->area,w);
+ s.flow.step(dt,speed,s.previousMach,mach,target,p.IsOnGround()!=YSTRUE,w);
  s.previousMach=mach;
  auto &l=s.flow.level;
 #ifdef V861_VALIDATION

@@ -22,6 +22,17 @@ inline const Wing *wing(const char *id){
  for(auto &j:jets)if(!std::strcmp(id,j.id))return &j;
  return nullptr;
 }
+// Expansion geometry and timing tuned to the six game meshes. Relative
+// width/height, axial origin, sweep, onset Mach, pressure, residence scale.
+struct Expansion { double width,height,origin,sweep,onset,pressure,time; };
+inline Expansion expansion(const Wing &w){
+ if(!std::strcmp(w.id,"MIG-29_FULCRUM"))return {.94,.94,.46,.32,.916,.208,.89};
+ if(!std::strcmp(w.id,"SU-30SM_CUSTOM"))return {1.03,.96,1.05,.37,.904,.219,1.03};
+ if(!std::strcmp(w.id,"SU-34_FULLBACK"))return {1.10,1.04,1.26,.28,.893,.228,1.09};
+ if(!std::strcmp(w.id,"SU-47_BERKUT"))return {1.02,.92,.35,.55,.909,.212,.97};
+ if(!std::strcmp(w.id,"SU-57_FELON"))return {1.12,.78,.63,.40,.924,.198,.94};
+ return {1,1,.75,.33,.911,.21,1};
+}
 struct Levels {double tip,sheet,lex,cone;};
 // NASA SP-514, Patterns in the Sky, ch. 2 and 3 (NTRS 19950024579).
 // Isentropic expansion and saturation are approximated locally. Pressure
@@ -47,7 +58,7 @@ struct Air {
 // q in Pa. Normal force per unit wing area estimates the pressure difference.
 // The concentrated core can condense without a broad wing sheet.
 inline Levels intensity(double deg,double g,double mach,double q,double alt,
-                        double humidity,double loading){
+                        double humidity,double loading,const Wing *wingShape=nullptr){
  const Air air(alt,humidity);
  const double load=std::fabs(g),alpha=std::fabs(deg);
  const double attached=1-fade((alpha-29)/26);
@@ -61,8 +72,10 @@ inline Levels intensity(double deg,double g,double mach,double q,double alt,
  const double weak=.14*fade((humidity-.91)/.08)*fade((alpha-6)/7)*fade((q-1700)/2500);
  // The region of expansion may straddle Mach 1. Its visibility still
  // requires saturation. These bounds are visual tuning, not measured limits.
- const double local=fade((mach-.875)/.092)*(1-fade((mach-1.036)/.086));
- const double cone=air.cloud(q*.21*local)*local;
+ const Expansion e=wingShape?expansion(*wingShape):Expansion{1,1,.75,.33,.911,.21,1};
+ const double start=e.onset-.032*fade(alpha/15.);
+ const double local=fade((mach-start)/(.975-start))*(1-fade((mach-1.035)/.082));
+ const double cone=air.cloud(q*e.pressure*local)*local*attached;
  return {sat(flow*tip+attached*weak)*core,flow*turn*.86*air.cloud(.84*dp),
          flow*suction*air.cloud(1.08*dp),cone};
 }
@@ -73,7 +86,7 @@ struct Flow {
  double travel=0,pass=1,duration=4.5;
  bool armed=true;
  Levels level={};
- void step(double dt,double speed,double prev,double mach,Levels target,bool flying){
+ void step(double dt,double speed,double prev,double mach,Levels target,bool flying,const Wing *shape=nullptr){
   if(dt<=0)return;
   // Integrated air distance: acceleration must not jump the flow phase.
   const double ds=speed*dt;
@@ -89,8 +102,10 @@ struct Flow {
    const bool crossed=(prev<1 && mach>=1)||(prev>1 && mach<=1);
    const bool approaching=(1-mach)*rate>0 && change>.0005 &&
                           remaining<.063 && remaining<=change*1.95;
-   if(armed && (crossed || approaching) && target.cone>.025){
-    duration=5.1-1.34*fade((change-.006)/.032);
+   const bool localExpansion=shape && change>.001 && (1-mach)*rate>0 && target.cone>.25 && remaining<.037 && remaining<change*2.15;
+   if(armed && (crossed || approaching || localExpansion) && target.cone>.025){
+    duration=(5.1-1.34*fade((change-.006)/.032))*(shape?expansion(*shape).time:1.);
+    if(shape && change>.0001)duration=std::fmin(duration, .80+(.075+remaining)/change);
     pass=sat(dt*.5/duration);
     armed=false;
    }else{
@@ -99,7 +114,7 @@ struct Flow {
    }
   }
   const double envelope=fade(pass/.26)*fade((1-pass)/.36);
-  level.cone=target.cone*envelope;
+  level.cone=shape && flying?approach(level.cone,target.cone*envelope,dt,.068,.094):target.cone*envelope;
   level.sheet=approach(level.sheet,target.sheet,dt,.045,.065);
   level.lex=approach(level.lex,target.lex,dt,.048,.077);
   level.tip=approach(level.tip,target.tip,dt,.055,.086);

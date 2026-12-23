@@ -605,3 +605,49 @@ patch(cpp,'if(ceiling>0 && staVPitch>0)','if(ceiling>0 && pitchTravel>0)')
 patch(cpp,'FlightEffects::pitchStep(staVPitch*dt,staAOA,ceiling-YsPi/180);\n            staVPitch=advance/dt;', '''FlightEffects::pitchStep(pitchTravel,staAOA,ceiling-YsPi/180);
             if(advance<pitchTravel)staVPitch=YsSmaller(staVPitch,advance/dt);
             pitchTravel=advance;''')
+
+# Free Flight 28, flight-only thrust schedule preserves DAT polar calibration.
+patch(cpp,'if(engineLag.live)dFuel=chMilFuelConsume*staThrottle+(chAbFuelConsume-chMilFuelConsume)*engineLag.burn;', '''if(engineLag.live && FlightPower::find(GetIdentifier())){
+        const auto &fit=*FlightPower::find(GetIdentifier());
+        const double factor=FlightPower::available(fit,staPosition.y()+staBaseElevation,GetMach(),staAOA,engineLag.burn);
+        dFuel=FlightPower::fuelFlow(fit,staThrottle,engineLag.burn,chMilFuelConsume,chAbFuelConsume,factor);
+    }''')
+patch(cpp,'''if(engineLag.live){
+                thrust=GetThrust(staThrottle,staPosition.y(),v,YSFALSE)
+                    +engineLag.burn*(GetThrust(1.,staPosition.y(),v,YSTRUE)-GetThrust(1.,staPosition.y(),v,YSFALSE));''','''const auto *fit=FlightPower::find(GetIdentifier());
+            if(engineLag.live && fit){
+                const double factor=FlightPower::available(*fit,staPosition.y()+staBaseElevation,GetMach(),staAOA,engineLag.burn);
+                thrust=factor*(chThrMil*staThrottle+engineLag.burn*(chThrAb-chThrMil));''')
+patch(cpp,'cd+=chCdZero*FlightEffects::wave(vel/sound);','''const auto *fit=FlightPower::find(GetIdentifier());
+            cd+=chCdZero*FlightEffects::wave(vel/sound)*(fit?fit->waveScale:1.);''')
+patch(cpp,'staDVPitch=(demand-staAOA)*kPitch-staVPitch*bPitch;', '''if(manualGameInput && !su30HighAlphaMode && IsOnGround()!=YSTRUE){
+                const double normal=GetG();
+                const double heavy=YsBound(staFuelLoad/YsGreater(1.,chMaxFuelLoad),0.,1.);
+                const double limit=(0==strcmp(GetIdentifier(),"SU-34_FULLBACK")?7.5:9.)-1.6*heavy;
+                const double unload=FlightEffects::smooth((fabs(normal)-(normal>0?limit-1.:2.))/1.3);
+                if((demand-staAOA)*normal>0)demand+=(staAOA-demand)*unload;
+            }
+            staDVPitch=(demand-staAOA)*kPitch-staVPitch*bPitch;''')
+patch(cpp,'const double fin=Flow::polar(*feel).fin;', '''const double fin=Flow::polar(*feel).fin;
+                    // Coupled departure driven by two half-wing states. No
+                    // scripted rotation or automatic levelling in a stall.
+                    const double sep=wingFlow.mean();
+                    const double rudder=GetRudderUserInput();
+                    const double drive=pressure*wingFlow.spin*sep;
+                    staDVRoll+=drive*2.15;
+                    staDVYaw+=drive*.74;
+                    staDVYaw-=pressure*sep*(.48*staVYaw+.32*rudder*kYaw*chMaxInputSSA);
+                    // Thrust-dependent control on the second vectoring jet.
+                    if(!strcmp(feel->name,"SU-57_FELON")){
+                        const double vector=YsBound(staThrust/YsGreater(1.,chThrAb),0.,1.)
+                            *(1.-FlightEffects::smooth((staV-45.)/110.));
+                        const double stick=YsBound(ctlElevator+ctlElvTrim,-1.,1.);
+                        const double gate=stick>0?1.-FlightEffects::smooth((staAOA-1.20)/.41):1.;
+                        staDVPitch+=vector*(.72*stick*gate-.44*staVPitch);
+                        staDVYaw+=vector*(.56*rudder-.42*staVYaw);
+                        staDVRoll+=vector*(.69*ctlAileron-.36*staVRoll);
+                        gameRollDamping+=.36*vector;
+                    }''')
+patch(cpp,'if(fabs(staVPitch)<chPostStallVPitch)','''if(FlightPower::find(GetIdentifier()))
+                effectiveness*=YsBound(staThrust/YsGreater(1.,chThrMil),0.,1.);
+            if(fabs(staVPitch)<chPostStallVPitch)''')

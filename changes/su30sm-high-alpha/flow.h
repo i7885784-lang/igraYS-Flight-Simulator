@@ -16,16 +16,24 @@ inline Polar polar(const FlightEffects::Feel &p){
 }
 inline double limit(double x,double m){return x>m?m:x<-m?-m:x;}
 struct Wings {
- double left=0,right=0;
+ double left=0,right=0,spin=0;
+ // Autorotation is excited only by asymmetric separation or sideslip.
+ // Symmetric stalls never pick a random direction.
+ void departure(double dt,double beta,double rate,double alpha){
+    const double active=mean()*smooth((std::fabs(alpha)-.27)/.33);
+    const double drive=std::tanh(3.2*(right-left)-4.*beta+.54*rate+1.35*spin);
+    spin+=(active*drive-spin)*(-std::expm1(-dt/(active>.42?.46:.26)));
+ }
  double mean() const {return .5*(left+right);}
  void step(double dt,const Polar &p,double speed,double alpha,double beta,double rate,double lo,double hi){
     const double tip=limit(.23*p.span*rate/(speed+12),.11)+.13*limit(beta,.5);
     auto evolve=[&](double &v,double a){
       const double over=a>=0?a-hi:lo-a;
-      const double target=smooth((over/deg+2+v*1.6)/(p.delay+2));
+      const double target=smooth((over/deg+2+v*2.7)/(p.delay+2));
       v+=(target-v)*(-std::expm1(-dt/(target>v?.105:.23)));
     };
     evolve(left,alpha+tip);evolve(right,alpha-tip);
+    departure(dt,beta,rate,alpha);
  }
 };
 // Round off the lift peak over the last four degrees, then blend to
@@ -43,10 +51,13 @@ inline double drag(const Polar &p,double area,double a,double beta,double cl,dou
  const double induced=area*cl*cl/(3.14159265*p.efficiency*p.span*p.span);
  const double attached=std::fmax(0.,original-base);
  // Blend against existing polar instead of charging induced drag twice.
- const double weight=smooth((std::fabs(a)-2*deg)/(10*deg));
- const double turn=attached+weight*(std::fmax(induced,.80*attached)-attached);
+ const double weight=smooth((std::fabs(a)-1.5*deg)/(9*deg));
+ // Loading cost at low incidence, mild residual form drag during
+ // recovery. Do not count the same lift-dependent drag twice.
+ const double clean=std::fmax(attached,induced*.80);
+ const double turn=clean+weight*(std::fmax(induced,.84*attached)-clean);
  const double mix=smooth((std::fabs(s)-.36)/.47);
- return std::fmax(.001,base)+(1-mix)*(turn+.13*sep)+mix*p.broadside*s*s+.32*side*side;
+ return std::fmax(.001,base)+(1-mix)*(turn+.155*sep)+mix*p.broadside*s*s+.32*side*side;
 }
 struct Gust {
  double t=0,strength=0,x=0,y=0,z=0;
