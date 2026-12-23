@@ -39,7 +39,8 @@ for key,value in [('FIELDNAM',field+' 0 0 0 0 0 0 FALSE LOADAIR:FALSE'),
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
 if pilot or scene=='cabin':script+='BTNFUNC:COCKPITVIEW\n'
 else:script+=f'FLIGHTCMD:LABAIM {x} {y} {z}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
-if not wind and action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
+if wind:script+='REM ENGINE_SCENE\nSLEEP:2000\nBTNFUNC:THROTTLEMAX\n'
+elif action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
 script+='REM START_LIVE\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\nSLEEP:100\n'*150)
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(rt/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
@@ -61,7 +62,7 @@ try:
   return True
  u.EnumWindows(enum,0);assert wins;window=wins[-1];u.SetWindowLongW(window,-16,0x90000000);u.MoveWindow(window,0,0,1024,768,True);u.SetForegroundWindow(window)
 
- wait('Script>>REM START_LIVE')
+ wait('Script>>REM ENGINE_SCENE' if wind else 'Script>>REM START_LIVE')
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
  time.sleep(.3)
@@ -107,7 +108,7 @@ try:
    for n,key,up in ((21,40,0),(38,40,2),(82,39,0),(94,39,2),(111,37,0),(123,37,2)):
     if i==n:u.keybd_event(key,0,up,0)
   if wind:
-   for n,key,up in ((3,9,0),(10,9,2),(12,81,0),(62,81,2),(55,39,0),(119,39,2)):
+   for n,key,up in ((55,39,0),(119,39,2)):
     if i==n:u.keybd_event(key,0,up,0)
   if scene=='chase' and i in (38,70):u.keybd_event(39,0,0 if i==38 else 2,0)
   if scene==model:
