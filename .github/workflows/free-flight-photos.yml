@@ -1,8 +1,13 @@
 name: Review aircraft from Windows ZIP
 on:
+  workflow_dispatch:
+    inputs:
+      film:
+        type: boolean
+        default: false
   push:
     branches: [feature/flight-effects]
-    paths: [.github/workflows/free-flight-photos.yml, changes/free-flight/package.py, changes/free-flight/compare.py, changes/free-flight/film.py, changes/free-flight/cedar.py]
+    paths: [.github/workflows/free-flight-photos.yml, changes/free-flight/compare.py, changes/free-flight/film.py, changes/free-flight/cedar.py]
 permissions:
   contents: write
   actions: read
@@ -13,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pair: [test-Su27, test-MiG29, test-Su30SM, test-Su34, test-Su47, test-Su57, before-wave, after-wave, before-turn, after-turn]
+        pair: ${{ fromJSON(inputs.film && '["before-wave","after-wave","before-turn","after-turn"]' || '["test-Su27","test-MiG29","test-Su30SM","test-Su34","test-Su47","test-Su57"]') }}
     env:
       TAG: free-flight-28
     steps:
