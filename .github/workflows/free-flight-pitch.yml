@@ -1,0 +1,31 @@
+name: Pitch response of released aircraft
+on:
+  push:
+    branches: [feature/flight-effects]
+    paths: [.github/workflows/free-flight-pitch.yml, changes/free-flight/pitch.py]
+permissions:
+  contents: read
+jobs:
+  pitch:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [Su27, MiG29, Su30SM, Su34, Su47, Su57]
+        bits: [64]
+        include:
+          - {model: Su30SM, bits: 32}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: changes/free-flight
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          arch=x64
+          if [[ ${{ matrix.bits }} == 32 ]]; then arch=x86; fi
+          gh release download free-flight-26 -p "FreeFlight_$arch.zip"
+          python changes/free-flight/pitch.py ${{ matrix.bits }} ${{ matrix.model }}
