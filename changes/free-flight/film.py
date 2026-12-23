@@ -10,6 +10,7 @@ exe=rt/'ysflight64_gl1.exe'
 out=root/'screenshots'/sys.argv[2]
 out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
+wind=scene.startswith('wind-')
 pilot=scene.startswith('pilot-')
 cfg=rt/'config/flight.cfg'
 cfg.write_bytes(cfg.read_bytes().replace(b'FRMPERSEC FALSE',b'FRMPERSEC TRUE'))
@@ -24,6 +25,7 @@ xyz='-408m 85m -2314m' if old else '0m 85m -2350m'
 if pilot or scene=='canyon':xyz='0m 180m 5800m'
 if scene=='ridge' or scene==model:xyz='-6500m 360m -3000m'
 if scene=='valley':xyz='0m 115m 6500m'
+if wind:xyz='-6500m 640m -3200m'
 heading=-10 if old else 0
 angle=f'{15+heading} 9 44'
 zoom=13
@@ -31,13 +33,13 @@ action='roll'
 scenario=(rt/(model+'_Play.yfs')).read_text()
 for key,value in [('FIELDNAM',field+' 0 0 0 0 0 0 FALSE LOADAIR:FALSE'),
                   ('AIRPCMND ATTITUDE',str(heading)+'deg 0deg 0deg'),
-                  ('AIRPCMND POSITION',xyz),('AIRPCMND INITSPED','200m/s')]:
+                  ('AIRPCMND POSITION',xyz),('AIRPCMND INITSPED','158m/s' if wind else '200m/s')]:
  scenario=re.sub('(?m)^'+key+r' .*$',key+' '+value,scenario)
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
 if pilot or scene=='cabin':script+='BTNFUNC:COCKPITVIEW\n'
 else:script+=f'FLIGHTCMD:LABAIM {x} {y} {z}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
-if action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
+if not wind and action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
 script+='REM START_LIVE\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\nSLEEP:100\n'*150)
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(rt/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
 u=C.windll.user32;u.GetWindowThreadProcessId.argtypes=[W.HWND,C.POINTER(W.DWORD)];u.IsWindowVisible.argtypes=[W.HWND];u.SetWindowLongW.argtypes=[W.HWND,C.c_int,C.c_long];u.MoveWindow.argtypes=[W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.BOOL];u.SetForegroundWindow.argtypes=[W.HWND]
@@ -76,6 +78,23 @@ try:
   wait('PILOT_MOTION 0',5)
   motion()
   wait('PILOT_MOTION 1',5)
+ if wind:
+  def gust(level):
+   u.keybd_event(16,0,0,0)
+   time.sleep(.16)
+   u.keybd_event(117,0,0,0)
+   time.sleep(.45)
+   u.keybd_event(117,0,2,0)
+   u.keybd_event(16,0,2,0)
+   wait(f'AIR_SETTING {level}',5)
+   time.sleep(.22)
+  gust(1)
+  gust(2)
+  if model in ('Su30SM','Su57'):
+   u.keybd_event(89,0,0,0)
+   time.sleep(.6)
+   u.keybd_event(89,0,2,0)
+   wait('SU30_HIGH_ALPHA enabled=1',4)
  mode={model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
@@ -85,12 +104,16 @@ try:
   u.keybd_event(112+mode,0,2,0)
   u.keybd_event(16,0,2,0)
   wait(f'SCENIC_VIEW {mode}',4)
+ if wind:
+  startlog=len(log.read_text(errors='replace'))
  start=time.monotonic()
  for i in range(192):
   time.sleep(max(0,start+i/24-time.monotonic()))
   if pilot:
    for n,key,up in ((21,40,0),(38,40,2),(82,39,0),(94,39,2),(111,37,0),(123,37,2)):
     if i==n:u.keybd_event(key,0,up,0)
+  if wind and i in (27,65):
+   u.keybd_event(40,0,0 if i==27 else 2,0)
   if scene=='chase' and i in (38,70):u.keybd_event(39,0,0 if i==38 else 2,0)
   if scene==model:
    # One timed reversal, then neutral. Log actual aircraft response.
@@ -103,6 +126,13 @@ try:
  times=re.findall(r'V7REPORT time=([0-9.]+)',report)
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
+ if wind:
+  gust(0)
+  rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report[startlog:].splitlines() if line.startswith('MODELCHECK ')]
+  aoa=[float(r['aoaDeg']) for r in rows]
+  speeds=[float(r['speed']) for r in rows]
+  print('FLOW',model,'samples',len(rows),'speed start,min,end',speeds[0],min(speeds),speeds[-1],'aoa peak,end',max(aoa),aoa[-1],flush=True)
+  assert all(r['active']=='1' for r in rows) and max(aoa)>5 and min(speeds)>0
  if scene==model or pilot:
   rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report.splitlines() if line.startswith('MODELCHECK ')]
   rates=[float(r['rollRate']) for r in rows]
