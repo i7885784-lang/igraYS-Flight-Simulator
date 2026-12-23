@@ -2,7 +2,7 @@ name: Review aircraft from Windows ZIP
 on:
   push:
     branches: [feature/flight-effects]
-    paths: [.github/workflows/free-flight-photos.yml, changes/free-flight/compare.py, changes/free-flight/film.py, changes/free-flight/cedar.py]
+    paths: [.github/workflows/free-flight-photos.yml, changes/free-flight/package.py, changes/free-flight/compare.py, changes/free-flight/film.py, changes/free-flight/cedar.py]
 permissions:
   contents: write
   actions: read

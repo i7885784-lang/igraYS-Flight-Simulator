@@ -20,10 +20,13 @@ AIRFRAME={'su27':(16380,9400,62),'mig29':(10900,3500,38),'su30sm':(18800,9640,62
 # Retain dry settings where the supplied table only specified reheat.
 RATINGS={'mig29':(10.08,16.6),'su27':(15.54,25),'su30sm':(15.54,25),
          'su34':(18,27),'su47':(18,31),'su57':(18,30)}
+# REFTCRUS sets the drag intercept in YSFlight AutoCalculate. With
+# 0.8 on all six, calculated transonic drag exceeded available thrust.
+CRUISE={'su27':.58,'mig29':.60,'su30sm':.59,'su34':.54,'su47':.62,'su57':.55}
 def fields(model):
     dry_thrust,reheat=RATINGS[model]
     dry,fuel,area=AIRFRAME[model]
-    return {b'THRMILIT':f'{dry_thrust}t'.encode(),b'THRAFTBN':f'{reheat}t'.encode(),
+    return {b'REFTCRUS':str(CRUISE[model]).encode(),b'THRMILIT':f'{dry_thrust}t'.encode(),b'THRAFTBN':f'{reheat}t'.encode(),
             b'WEIGHCLN':f'{dry}kg'.encode(),b'WEIGFUEL':f'{fuel}kg'.encode(),
             b'WINGAREA':f'{area}m^2'.encode()}
 

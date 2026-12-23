@@ -1,4 +1,4 @@
-name: Free flight 27 corresponding sources
+name: Free flight 28 corresponding sources
 on:
   push:
     branches: [feature/flight-effects]
