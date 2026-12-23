@@ -40,12 +40,13 @@ for bat in sorted(rt.glob('Play_*.bat')):
     launch=rt/f'{model}_Play.yfs'
     launch.write_text(re.sub(r'AIRPCMND POSITION .*','AIRPCMND POSITION 0m 5000m -1400m',launch.read_text()))
     inspect=True
+    if model=='Su30SM':original+='\nBTNFUNC:COCKPITVIEW\nFLIGHTCMD:LABVIEW 90 5 125 0\n'+('BTNFUNC:VIEWZOOM\n'*26)
     if inspect:original+='\nFLIGHTCMD:REPORT\nSLEEP:400\nFLIGHTCMD:REPORT\n'+('FLIGHTCMD:MODELCHECK\nSLEEP:100\n'*240)
     test.write_text(original+'\n'+('FLIGHTCMD:REPORT\nSLEEP:350\n'*16)+'SLEEP:30000\n')
     profile=root/model
     profile.mkdir()
-    cfg=rt/('config-su30' if model=='Su30SM' else 'config')
-    if bits==32 and model=='Su57':
+    cfg=rt/'config'
+    if bits==32:
         cfg=rt/'config-lite'
         assert 'GDTEXTURE FALSE' in (cfg/'flight.cfg').read_text()
         assert 'config-lite' in (root/'START_LITE.bat').read_text()
@@ -77,7 +78,7 @@ for bat in sorted(rt.glob('Play_*.bat')):
                         tap(40,3.5)
                         time.sleep(6)
                         frames=[r for r in samples() if r['highAlpha']=='1']
-                        assert frames
+                        assert frames,log.read_text(errors='replace')[-1500:]
                         peak=max(float(r['aoaDeg']) for r in frames)
                         end=float(frames[-1]['aoaDeg'])
                         print('PITCH',model,bits,'samples',len(frames),'peak',peak,'end',end,flush=True)
