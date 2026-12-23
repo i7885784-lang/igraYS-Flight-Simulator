@@ -1,3 +1,4 @@
+#include "pilot_view.h"
 #include "jet.h"
 #include "wake.h"
 #include "flight_effects.h"
@@ -25,6 +26,20 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ double angle=0;
+ for(int fps:{5,15,30,60,120}){
+   PilotView::Head h;
+   for(int i=0;i<fps;++i)h.step(1./fps,0,1,0,0,0);
+   assert(h.pitch.value==0 && h.up.value==0 && h.forward.value==0);
+   for(int i=0;i<fps;++i)h.step(1./fps,.2,6,.45,2,.2);
+   assert(h.side.value<0 && h.forward.value<0 && h.up.value<0 && h.bank.value<0);
+   if(fps==5)angle=h.pitch.value;
+   assert(fabs(h.pitch.value-angle)<1e-10);
+   for(int i=0;i<2*fps;++i)h.step(1./fps,0,1,0,0,0);
+   assert(fabs(h.forward.value)+fabs(h.pitch.value)+fabs(h.bank.value)<1e-7);
+   for(int i=0;i<fps;++i)h.step(1./fps,0,-1,-.6,0,0);
+   assert(h.forward.value>0 && h.up.value>0);
+ }
  for(double k:{0.,.00001,3.,9.,15.}){
     for(int fps:{5,15,30,60,144}){
         double r=0,angle=0;

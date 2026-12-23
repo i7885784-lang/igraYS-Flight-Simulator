@@ -392,3 +392,56 @@ patch(cpp,'staVRoll=staVRoll+staDVRoll*dt;', '''double rollTravel;
         rollTravel=staVRoll*dt;
     }''')
 patch(cpp,'staAttitude.SetB(staAttitude.b()+staVRoll*dt);','staAttitude.SetB(staAttitude.b()+rollTravel);')
+
+# Pilot head is a camera-only effect. Integrate once per physics step and
+# share the local offset with cockpit instruments, including at low FPS.
+put('YSFLIGHT/src/core/pilot_view.h',(stage/'pilot_view.h').read_text())
+patch('YSFLIGHT/src/core/fssimulation.h','#define FSSIMULATION_IS_INCLUDED','#define FSSIMULATION_IS_INCLUDED\n#include "pilot_view.h"')
+patch('YSFLIGHT/src/core/fssimulation.h','int scenicView=0;', '''int scenicView=0;
+    PilotView::Head pilotHead;
+    bool pilotMotion=true;
+    const FsAirplane *pilotOwner=nullptr;''')
+patch(sim,'scenicView=0;viewMagUser=1.0;','scenicView=0;pilotHead=PilotView::Head();pilotOwner=nullptr;viewMagUser=1.0;')
+patch(sim,'SimMove(dt);','''SimMove(dt);
+            const auto pilot=GetPlayerAirplane();
+            if(pilotOwner!=pilot){
+                pilotOwner=pilot;
+                pilotHead=PilotView::Head();
+            }
+            if(pilotMotion && pilot && mainWindowViewmode==FSCOCKPITVIEW && pilot->Prop().IsActive()==YSTRUE){
+                const auto &p=pilot->Prop();
+                YsVec3 a;
+                p.GetAcceleration(a);
+                a.SetY(a.y()+FsGravityConst);
+                pilot->GetAttitude().MulInverse(a,a);
+                YsAtt3 rates;
+                p.GetRotationSpeed(rates);
+                const bool ground=(p.IsOnGround()==YSTRUE);
+                pilotHead.step(dt,a.x()/FsGravityConst,ground?1.:a.y()/FsGravityConst,a.z()/FsGravityConst,
+                               ground?0.:rates.b(),ground?0.:rates.p());
+            }else pilotHead=PilotView::Head();''')
+patch(sim,'if((rawKey==FSKEY_F2 || rawKey==FSKEY_F3 || rawKey==FSKEY_F4) &&',r'''if(rawKey==FSKEY_F1 && YSTRUE==FsGetKeyState(FSKEY_SHIFT) &&
+                   YSTRUE!=FsGetKeyState(FSKEY_CTRL) && YSTRUE!=FsGetKeyState(FSKEY_ALT) &&
+                   subMenu.GetSubMenu()==FSSUBMENU_NONE && GetPlayerAirplane()){
+                    if(mainWindowViewmode!=FSCOCKPITVIEW){
+                        scenicView=0;
+                        mainWindowViewmode=FSCOCKPITVIEW;
+                        viewMagUser=GetPlayerAirplane()->Prop().GetDefaultZoom();
+                        pilotMotion=true;
+                    }else pilotMotion=!pilotMotion;
+                    pilotHead=PilotView::Head();
+                    AddTimedMessage(pilotMotion?"Pilot view ON":"Pilot view OFF");
+                    printf("PILOT_MOTION %d\n",int(pilotMotion));fflush(stdout);
+                    SetIgnoreThisKeyHolding(rawKey);
+                    continue;
+                }
+                if((rawKey==FSKEY_F2 || rawKey==FSKEY_F3 || rawKey==FSKEY_F4) &&''')
+patch(sim,'const YsAtt3 &neutAtt=playerPlane->Prop().GetNeutralHeadDirection();','''const YsAtt3 &neutAtt=playerPlane->Prop().GetNeutralHeadDirection();
+            if(pilotMotion && playerPlane==pilotOwner){
+                actualViewMode.viewPoint=mat*(cock+YsVec3(pilotHead.side.value,pilotHead.up.value,pilotHead.forward.value));
+                actualViewMode.viewAttitude.NoseUp(pilotHead.pitch.value);
+                actualViewMode.viewAttitude.SetB(actualViewMode.viewAttitude.b()+pilotHead.bank.value);
+            }''')
+patch(sim,'air->Prop().GetCockpitPosition(localViewPos);','''air->Prop().GetCockpitPosition(localViewPos);
+        if(pilotMotion && air==pilotOwner)
+            localViewPos+=YsVec3(pilotHead.side.value,pilotHead.up.value,pilotHead.forward.value);''')
