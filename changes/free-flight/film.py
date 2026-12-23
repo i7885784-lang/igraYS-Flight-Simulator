@@ -39,7 +39,7 @@ for key,value in [('FIELDNAM',field+' 0 0 0 0 0 0 FALSE LOADAIR:FALSE'),
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
 if pilot or scene=='cabin':script+='BTNFUNC:COCKPITVIEW\n'
 else:script+=f'FLIGHTCMD:LABAIM {x} {y} {z}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
-if wind:script+='REM ENGINE_SCENE\nSLEEP:2000\nBTNFUNC:THROTTLEMAX\n'
+if wind:script+='BTNFUNC:THROTTLEMAX\n'
 elif action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
 script+='REM START_LIVE\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\nSLEEP:100\n'*150)
 script+='SLEEP:60000\n';(profile/'run.script').write_text(script);log=profile/'game.log';h=log.open('w');game=subprocess.Popen([str(exe),'-userdir',str(profile),'-configdir',str(rt/'config'),'-script',str(profile/'run.script')],cwd=rt,stdout=h,stderr=h)
@@ -62,7 +62,7 @@ try:
   return True
  u.EnumWindows(enum,0);assert wins;window=wins[-1];u.SetWindowLongW(window,-16,0x90000000);u.MoveWindow(window,0,0,1024,768,True);u.SetForegroundWindow(window)
 
- wait('Script>>REM ENGINE_SCENE' if wind else 'Script>>REM START_LIVE')
+ wait('Script>>REM START_LIVE')
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
  time.sleep(.3)
@@ -90,6 +90,7 @@ try:
    wait(f'AIR_SETTING {level}',5)
    time.sleep(.22)
   gust(1)
+  gust(2)
  mode={model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
