@@ -81,6 +81,7 @@ for bat in sorted(rt.glob('Play_*.bat')):
                         assert frames,log.read_text(errors='replace')[-1500:]
                         peak=max(float(r['aoaDeg']) for r in frames)
                         end=float(frames[-1]['aoaDeg'])
+                        print('SPEED_MPS',model,frames[0]['speed'],min(float(r['speed']) for r in frames),frames[-1]['speed'],flush=True)
                         print('PITCH',model,bits,'samples',len(frames),'peak',peak,'end',end,flush=True)
                         assert peak>5 and all(r['active']=='1' for r in frames)
                     for mode in [0]:

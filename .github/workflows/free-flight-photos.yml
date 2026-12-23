@@ -31,13 +31,14 @@ jobs:
             gh release download free-flight-18 -p FreeFlight_x64.zip
           else
             gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-            for i in {1..55}; do gh run download 51322241238 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+            for i in {1..55}; do gh run download 51322571867 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
             python changes/free-flight/package.py 64
           fi
           python -m zipfile -e FreeFlight_x64.zip .
           model="${scene#*-}"
           if [[ $scene == canyon || $scene == after ]]; then model=Su57; fi
           python changes/free-flight/film.py "$model" take "$scene"
+          if [[ $scene == wind-* ]]; then python changes/free-flight/pitch.py 64 "$model"; fi
           ffmpeg=$(python -c "import imageio_ffmpeg as ff;print(ff.get_ffmpeg_exe())")
           "$ffmpeg" -loglevel error -framerate 24 -i screenshots/take/%03d.jpg -vf "crop=1024:640:0:64,format=yuv420p" -c:v libx264 -crf 18 -preset fast -movflags +faststart "$scene.mp4"
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true

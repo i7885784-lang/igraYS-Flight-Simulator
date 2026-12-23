@@ -1,14 +1,11 @@
 name: Pitch response of released aircraft
 on:
-  push:
-    branches: [feature/flight-effects]
-    paths: [.github/workflows/free-flight-pitch.yml, changes/free-flight/pitch.py]
 permissions:
   contents: read
 jobs:
   pitch:
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -27,5 +24,5 @@ jobs:
         run: |
           arch=x64
           if [[ ${{ matrix.bits }} == 32 ]]; then arch=x86; fi
-          gh release download free-flight-26 -p "FreeFlight_$arch.zip"
+          for i in {1..55}; do gh release download free-flight-27 -p "FreeFlight_$arch.zip" && break; sleep 15; done
           python changes/free-flight/pitch.py ${{ matrix.bits }} ${{ matrix.model }}
