@@ -231,6 +231,7 @@ int main(){
           t+=dt;
         }
         assert(t<20 && (!prior || fabs(prior-t)<.04));
+        if(speed==105. && fuel==1.)assert(t<5.0); // Full tanks, low speed, no TVC.
         if(prior)std::cout<<"ROLL360 "<<id<<" "<<speed<<" "<<fuel<<" "<<t<<"\n";
         prior=t;
       }

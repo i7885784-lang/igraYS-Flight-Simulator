@@ -651,3 +651,9 @@ patch(cpp,'const double fin=Flow::polar(*feel).fin;', '''const double fin=Flow::
 patch(cpp,'if(fabs(staVPitch)<chPostStallVPitch)','''if(FlightPower::find(GetIdentifier()))
                 effectiveness*=YsBound(staThrust/YsGreater(1.,chThrMil),0.,1.);
             if(fabs(staVPitch)<chPostStallVPitch)''')
+
+# Free Flight 29. Keep independent, frame-time based axes. Halve the time
+# spent traversing neutral during a keyboard reversal.
+control='YSFLIGHT/src/core/fscontrol.cpp'
+patch(control,'dt,1.6,4.0);','dt,3.2,6.0);')
+patch(control,'dt,2.0,4.5);','dt,4.0,7.0);')

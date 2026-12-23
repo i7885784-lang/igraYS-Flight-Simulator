@@ -85,7 +85,7 @@ inline double authority(const FlightEffects::Feel &p,double speed,double pressur
  const double reduced=v/210.;
  const double aero=reduced/std::sqrt(.17+.83*reduced*reduced);
  const double reserve=(p.handling.slow-.60)*.85;
- const double low=.48+reserve+(.52-reserve)*smooth(pressure/18000.);
+ const double low=.63+reserve*.55+(.37-reserve*.55)*smooth(pressure/14500.);
  const double stress=smooth((pressure-36000.)/75000.);
  const double turn=smooth((std::fabs(load-1.)-1.2)/6.);
  const double edge=smooth((std::fabs(alpha)/std::fmax(.1,peak)-.55)/.65);

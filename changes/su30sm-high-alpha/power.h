@@ -24,7 +24,7 @@ inline double follow(double x,double goal,double dt,double seconds){
  return goal-std::copysign(left,goal-x);
 }
 inline double rollScale(const Tune &p,double mach){
- return p.roll/360.*(1-p.highMach*FlightEffects::smooth((mach-.82)/.62));
+ return p.roll*1.08/360.*(1-p.highMach*FlightEffects::smooth((mach-.82)/.62));
 }
 // Dimensionless net thrust for a pair of engines relative to static
 // sea-level ratings. Keep the legacy polar calibration independent.
