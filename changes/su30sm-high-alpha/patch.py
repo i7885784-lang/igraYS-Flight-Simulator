@@ -545,3 +545,45 @@ patch(cpp,'inputROLL=GetInputROLL();','''inputROLL=GetInputROLL();
                 inputROLL*=FlightPower::rollScale(*fit,staV/FsGetMachOne(staPosition.y()+staBaseElevation));''')
 patch(cpp,'staThrottle=recvState.throttle;', 'engineLag=FlightPower::State();staThrottle=recvState.throttle;')
 patch(cpp,'staAb=((rec.flags','engineLag=FlightPower::State();staAb=((rec.flags')
+
+# Flight path, energy and views (27).
+patch(cpp,'inputROLL*=FlightPower::rollScale(*fit,staV/FsGetMachOne(staPosition.y()+staBaseElevation));','''{
+                    const auto *feel=FlightEffects::profile(GetIdentifier());
+                    const double peak=staAOA<0?-chMinAOA:chMaxAOA;
+                    inputROLL*=FlightPower::rollScale(*fit,staV/FsGetMachOne(staPosition.y()+staBaseElevation));
+                    if(feel) inputROLL*=Flow::authority(*feel,staV,.5*staRho*staV*staV,staAOA,peak,wingFlow.mean(),GetG());
+                }''')
+patch(cpp,'drag=GetDrag(aoaCorrected,vCorrected);','''drag=GetDrag(aoaCorrected,vCorrected);
+    if(IsOnGround()!=YSTRUE){
+        if(const auto *fp=FlightEffects::profile(GetIdentifier()))
+            drag+=.5*staRho*staV*staV*chWingArea*Flow::rollDrag(Flow::polar(*fp),chWingArea,staV,staVRoll,wingFlow.mean());
+    }''')
+# Strang split for simultaneous roll/pitch/yaw so the pitch axis rotates
+# halfway through the step. Standalone pitch and pure roll stay identical.
+patch(cpp,'staAttitude.NoseUp(staVPitch*dt);','''const bool coupled=gameRollDamping>=0;
+    if(coupled){
+        staAttitude.SetB(staAttitude.b()+.5*rollTravel);
+        staAttitude.YawLeft(.5*staVYaw*dt);
+    }
+    staAttitude.NoseUp(staVPitch*dt);''')
+patch(cpp,'staAttitude.YawLeft(staVYaw*dt);\n\tstaAttitude.SetB(staAttitude.b()+rollTravel);','''staAttitude.YawLeft(staVYaw*dt*(coupled?.5:1.));
+    staAttitude.SetB(staAttitude.b()+rollTravel*(coupled?.5:1.));''')
+patch('YSFLIGHT/src/core/fssimulation.h','PilotView::Head pilotHead;','PilotView::Head pilotHead; PilotView::Chase chase27;')
+patch(sim,'pilotOwner=pilot;', 'pilotOwner=pilot;chase27=PilotView::Chase();')
+patch(sim,'if(pilotMotion && pilot && mainWindowViewmode==FSCOCKPITVIEW','''if(pilot && mainWindowViewmode==FSOUTSIDEPLAYERPLANE && pilot->Prop().IsActive()==YSTRUE){
+                YsVec3 v,a;
+                pilot->Prop().GetVelocity(v);
+                pilot->Prop().GetAcceleration(a);
+                const double along=(a*v)/YsGreater(10.,v.GetLength());
+                chase27.step(dt,v.x(),v.y(),v.z(),along,a.y());
+            }else chase27=PilotView::Chase();
+            if(pilotMotion && pilot && mainWindowViewmode==FSCOCKPITVIEW''')
+patch(sim,'playerPlane->Prop().GetVelocity(v);\n                    if(v.GetSquareLength()<25.)','''playerPlane->Prop().GetVelocity(v);
+                    if(chase27.ready)v.Set(100.*chase27.x.value,100.*chase27.y.value,100.*chase27.z.value);
+                    if(v.GetSquareLength()<25.)''')
+patch(sim,'eye=target-v*33.0+right*8.0+YsVec3(0,5.2,0);','''eye=target-v*(33.+chase27.distance.value)+right*8.0+YsVec3(0,5.2-chase27.heave.value,0);''')
+patch(sim,'actualViewMode.viewPoint=cameraTarget+offset;', '''if(target==pilotOwner && chase27.ready){
+                    offset*=1.+chase27.distance.value/YsGreater(32.,d);
+                    offset.SetY(offset.y()-chase27.heave.value);
+                }
+                actualViewMode.viewPoint=cameraTarget+offset;''')

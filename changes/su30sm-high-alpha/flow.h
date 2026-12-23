@@ -43,8 +43,8 @@ inline double drag(const Polar &p,double area,double a,double beta,double cl,dou
  const double induced=area*cl*cl/(3.14159265*p.efficiency*p.span*p.span);
  const double attached=std::fmax(0.,original-base);
  // Blend against existing polar instead of charging induced drag twice.
- const double weight=smooth((std::fabs(a)-5*deg)/(13*deg));
- const double turn=attached+weight*(std::fmax(induced,.68*attached)-attached);
+ const double weight=smooth((std::fabs(a)-2*deg)/(10*deg));
+ const double turn=attached+weight*(std::fmax(induced,.80*attached)-attached);
  const double mix=smooth((std::fabs(s)-.36)/.47);
  return std::fmax(.001,base)+(1-mix)*(turn+.13*sep)+mix*p.broadside*s*s+.32*side*side;
 }
@@ -62,4 +62,30 @@ struct Gust {
       -limit(2.4*nx+.35*nz,1.5));
  }
 };
+}
+
+namespace Flow {
+// Ratio of attainable steady roll rate to the clean reference. Away from
+// actuator limits, roll damping is proportional to p*b/(2V). Blend into
+// a pressure-limited region. These are game fits, not flight-test data.
+inline double authority(const FlightEffects::Feel &p,double speed,double pressure,
+                        double alpha,double peak,double separation,double load){
+ const double v=std::fmax(0.,speed);
+ const double reduced=v/210.;
+ const double aero=reduced/std::sqrt(.17+.83*reduced*reduced);
+ const double reserve=(p.handling.slow-.60)*.85;
+ const double low=.48+reserve+(.52-reserve)*smooth(pressure/18000.);
+ const double stress=smooth((pressure-36000.)/75000.);
+ const double turn=smooth((std::fabs(load-1.)-1.2)/6.);
+ const double edge=smooth((std::fabs(alpha)/std::fmax(.1,peak)-.55)/.65);
+ return aero*low*(1-.18*stress)*(1-p.handling.loaded*turn)
+        *(1-p.fade*(.52*edge+.78*separation));
+}
+// Extra profile and induced drag of rolling wings. The opposite local
+// incidence increments cancel in lift but not in quadratic drag.
+inline double rollDrag(const Polar &p,double area,double speed,double rate,double separation){
+ const double tip=limit(.5*p.span*rate/std::fmax(30.,speed),.45);
+ const double rms2=tip*tip*.25;
+ return rms2*(.22+16.*area/(3.14159265*p.efficiency*p.span*p.span))*(1-.7*separation);
+}
 }

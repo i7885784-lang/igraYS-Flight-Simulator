@@ -134,8 +134,11 @@ inline double response(const Feel &p,double dry,double capacity,double fuel,doub
     // No brake below the commanded rate, no change to the steady rate.
     const double brake=smooth((std::fabs(rollRate)-std::copysign(1.,rollRate)*requestedRoll)/1.6)
                       *smooth(std::fabs(rollRate)/.8);
-    rollGain*=p.roll*air*q*(1-loss)*(1-h.loaded*turn)*(1+(h.brake-1)*brake);
-    yaw*=p.yaw*air*q*(1-.5*loss);
+    // Aerodynamic damping torque falls with density and speed. Keep
+    // finite control response in thin air without hiding tank inertia.
+    const double damping=.75+.25*smooth(pressure/24000.);
+    rollGain*=damping*p.roll*air*q*(1-loss)*(1-h.loaded*turn)*(1+(h.brake-1)*brake);
+    yaw*=p.yaw*air*q*(1-.5*loss)*(1-.35*h.loaded*turn);
     // Damp rate only. Do not command a bank, heading or pitch angle.
     // Leave the post-stall pitch controller's own rate damping alone.
     if(!show){

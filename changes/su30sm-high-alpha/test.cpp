@@ -28,6 +28,9 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ PilotView::Chase c; for(int i=0;i<120;i++)c.step(1./60,0,0,210,0,0);
+ assert(c.ready && c.z.value==1 && c.distance.value==0);
+ c.step(.04,30,30,210,7,30);assert(c.x.value>0 && c.x.value<.14 && c.distance.value>0);
  for(auto &t:FlightPower::fits){
   assert(FlightEffects::profile(t.id));
   for(double dt:{1./30,1./120}){
@@ -171,6 +174,33 @@ int main(){
   exercise(166.67,.02,true,0,p->showAngle*Pi/180);
   assert(p && FlightEffects::envelope(*p,.5)>FlightEffects::envelope(*p,1.8));
   const double dry=masses[index][0],cap=masses[index++][1];
+  auto pol=Flow::polar(*p);
+  const double ref=Flow::authority(*p,210,27000,.04,.45,0,1);
+  assert(fabs(ref-1)<1e-8);
+  assert(Flow::authority(*p,95,5400,.04,.45,0,1)<.8);
+  assert(Flow::authority(*p,210,27000,.48,.45,.5,6)<ref);
+  assert(Flow::rollDrag(pol,62,210,0,0)==0);
+  assert(Flow::rollDrag(pol,62,210,-2,0)==Flow::rollDrag(pol,62,210,2,0));
+  for(double speed:{105.,210.,340.}){
+    for(double fuel:{.2,1.}){
+      double prior=0;
+      for(double dt:{1./30,1./120}){
+        double q=.6*speed*speed,rate=0,angle=0,t=0;
+        double goal=2*Pi*FlightPower::rollScale(*FlightPower::find(id),speed/340.)
+          *Flow::authority(*p,speed,q,.04,.45,0,1);
+        while(angle<2*Pi && t<20){
+          double pitch=0,yaw=0,roll=3*(goal-rate);
+          const double k=3*FlightEffects::response(*p,dry,cap,cap*fuel,0,speed/340.,0,.04,8,false,
+                              pitch,roll,yaw,q,1,0,rate,goal);
+          angle+=FlightEffects::advanceRoll(rate,roll,k,dt);
+          t+=dt;
+        }
+        assert(t<20 && (!prior || fabs(prior-t)<.04));
+        if(prior)std::cout<<"ROLL360 "<<id<<" "<<speed<<" "<<fuel<<" "<<t<<"\n";
+        prior=t;
+      }
+    }
+  }
   // Same roll step and reversal, two modes and three tank states.
   for(bool show:{false,true}){
     double prior=999;
