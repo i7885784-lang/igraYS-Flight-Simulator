@@ -80,10 +80,12 @@ inline double cgAt(const Layout &g,double f)
 // Keep the wing station fixed. Solve the effective fuselage tank position
 // from the specified CG curve, since the approximate tank locations conflict.
 // Return the longitudinal parallel-axis contribution about the combined CG.
-inline double tankShift(const Layout &g,double dry,double fuel,double cg)
+inline double tankShift(const Layout &g,double dry,double fuel,double cg,double fill=1.)
 {
     if(fuel<=0)return 0;
-    const double wing=fuel*g.wingShare,body=fuel-wing;
+    // Progressive transfer in the game. Keep both groups within capacity
+    // and solve the fuselage arm from the requested longitudinal balance.
+    const double wing=fuel*g.wingShare*(.65+.35*fill),body=fuel-wing;
     const double dryArm=(g.cg[0]-cg)*g.chord;
     const double wingArm=g.wingStation-g.leadingEdge-cg*g.chord;
     const double bodyArm=-(dry*dryArm+wing*wingArm)/body;
@@ -95,10 +97,15 @@ inline Balance balance(const Layout &g,double dry,double capacity,double fuel,do
     const double cg=cgAt(g,f),mass=dry+fuel;
     // Calibrate the distribution within each mass group to both end points.
     // Avoid counting the longitudinal shift twice at full fuel.
-    const double delta=tankShift(g,dry,fuel,cg)-f*tankShift(g,dry,capacity,g.cg[4]);
+    const double delta=tankShift(g,dry,fuel,cg,f)-f*tankShift(g,dry,capacity,g.cg[4]);
     const double loadOffset=g.cg[0]+.06-cg;
     const double dz=delta+mass*load/(mass+load)*square(loadOffset*g.chord);
-    const double dx=load*square(g.loadArm),dy=load*.81;
+    // Wing fuel contributes more to roll and yaw than the same mass
+    // near the centreline. Subtract the linear contribution already
+    // represented by the empty/full moments. Both end points are fixed.
+    const double wingDeficit=.35*f*(1-f);
+    const double lateral=wingDeficit*(g.full.roll-g.empty.roll)*.8;
+    const double dx=load*square(g.loadArm)-lateral,dy=load*.81;
     return {cg+loadOffset*load/(mass+load),
         g.empty.pitch+f*(g.full.pitch-g.empty.pitch)+dy+dz,
         g.empty.roll+f*(g.full.roll-g.empty.roll)+dx+dy,

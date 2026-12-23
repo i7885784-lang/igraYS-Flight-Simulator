@@ -560,13 +560,12 @@ patch(cpp,'drag=GetDrag(aoaCorrected,vCorrected);','''drag=GetDrag(aoaCorrected,
     }''')
 # Strang split for simultaneous roll/pitch/yaw so the pitch axis rotates
 # halfway through the step. Standalone pitch and pure roll stay identical.
-patch(cpp,'staAttitude.NoseUp(staVPitch*dt);','''const bool coupled=gameRollDamping>=0;
-    if(coupled){
+patch(cpp,'staAttitude.NoseUp(staVPitch*dt);','''if(coupled){
         staAttitude.SetB(staAttitude.b()+.5*rollTravel);
-        staAttitude.YawLeft(.5*staVYaw*dt);
+        staAttitude.YawLeft(.5*yawTravel);
     }
-    staAttitude.NoseUp(staVPitch*dt);''')
-patch(cpp,'staAttitude.YawLeft(staVYaw*dt);\n\tstaAttitude.SetB(staAttitude.b()+rollTravel);','''staAttitude.YawLeft(staVYaw*dt*(coupled?.5:1.));
+    staAttitude.NoseUp(pitchTravel);''')
+patch(cpp,'staAttitude.YawLeft(staVYaw*dt);\n\tstaAttitude.SetB(staAttitude.b()+rollTravel);','''staAttitude.YawLeft(yawTravel*(coupled?.5:1.));
     staAttitude.SetB(staAttitude.b()+rollTravel*(coupled?.5:1.));''')
 patch('YSFLIGHT/src/core/fssimulation.h','PilotView::Head pilotHead;','PilotView::Head pilotHead; PilotView::Chase chase27;')
 patch(sim,'pilotOwner=pilot;', 'pilotOwner=pilot;chase27=PilotView::Chase();')
@@ -587,3 +586,22 @@ patch(sim,'actualViewMode.viewPoint=cameraTarget+offset;', '''if(target==pilotOw
                     offset.SetY(offset.y()-chase27.heave.value);
                 }
                 actualViewMode.viewPoint=cameraTarget+offset;''')
+# Integrate the swept angle over the step. Apply the limiter to travel,
+# and only trim final pitch rate when the travel was actually constrained.
+patch(cpp,'staVPitch=staVPitch+staDVPitch*dt;\n\tstaVYaw=staVYaw+staDVYaw*dt;', '''const bool coupled=gameRollDamping>=0;
+    double pitchTravel,yawTravel;
+    if(coupled){
+        // Freeze the other moments over this physics tick. Post-stall
+        // acceleration is already bounded, so use a constant-acceleration step.
+        pitchTravel=FlightEffects::advanceRoll(staVPitch,staDVPitch,su30HighAlphaMode?0.:chPitchStabConst,dt);
+        yawTravel=FlightEffects::advanceRoll(staVYaw,staDVYaw,chYawStabConst,dt);
+    }else{
+        staVPitch+=staDVPitch*dt;
+        staVYaw+=staDVYaw*dt;
+        pitchTravel=staVPitch*dt;
+        yawTravel=staVYaw*dt;
+    }''')
+patch(cpp,'if(ceiling>0 && staVPitch>0)','if(ceiling>0 && pitchTravel>0)')
+patch(cpp,'FlightEffects::pitchStep(staVPitch*dt,staAOA,ceiling-YsPi/180);\n            staVPitch=advance/dt;', '''FlightEffects::pitchStep(pitchTravel,staAOA,ceiling-YsPi/180);
+            if(advance<pitchTravel)staVPitch=YsSmaller(staVPitch,advance/dt);
+            pitchTravel=advance;''')
