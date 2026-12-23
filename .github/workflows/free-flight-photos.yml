@@ -20,7 +20,7 @@ jobs:
       matrix:
         pair: ${{ fromJSON(inputs.film && '["before-wave","after-wave","before-turn","after-turn"]' || '["test-Su27","test-MiG29","test-Su30SM","test-Su34","test-Su47","test-Su57"]') }}
     env:
-      TAG: free-flight-28
+      TAG: free-flight-29
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,10 +33,10 @@ jobs:
         run: |
           scene=${{ matrix.pair }}
           if [[ $scene == before-* ]]; then
-            gh release download free-flight-27 -p FreeFlight_x64.zip
+            gh release download free-flight-28 -p FreeFlight_x64.zip
           else
             gh release download su30sm-control-base-20261115 -p Su30SM_ControlBase_Windows_x64.zip
-            for i in {1..55}; do gh run download 51332432369 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
+            for i in {1..55}; do gh run download 51352922968 -n Su30SM-ControlBase-build-64 -D built && break; sleep 15; done
             python changes/free-flight/package.py 64
           fi
           if [[ $scene == test-* ]]; then
