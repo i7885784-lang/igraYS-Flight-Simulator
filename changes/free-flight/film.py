@@ -10,6 +10,7 @@ exe=rt/'ysflight64_gl1.exe'
 out=root/'screenshots'/sys.argv[2]
 out.mkdir(parents=True,exist_ok=True)
 scene=sys.argv[3]
+pilot=scene.startswith('pilot-')
 cfg=rt/'config/flight.cfg'
 cfg.write_bytes(cfg.read_bytes().replace(b'FRMPERSEC FALSE',b'FRMPERSEC TRUE'))
 if scene=='lite':cfg.write_bytes(cfg.read_bytes().replace(b'GDTEXTURE TRUE',b'GDTEXTURE FALSE'))
@@ -20,7 +21,7 @@ x,y,z=0,0,0
 old=scene=='before'
 field='ATSUGI_AIRBASE' if old else 'CEDAR_BAY'
 xyz='-408m 85m -2314m' if old else '0m 85m -2350m'
-if scene=='canyon':xyz='0m 180m 5800m'
+if pilot or scene=='canyon':xyz='0m 180m 5800m'
 if scene=='ridge' or scene==model:xyz='-6500m 360m -3000m'
 if scene=='valley':xyz='0m 115m 6500m'
 heading=-10 if old else 0
@@ -34,7 +35,7 @@ for key,value in [('FIELDNAM',field+' 0 0 0 0 0 0 FALSE LOADAIR:FALSE'),
  scenario=re.sub('(?m)^'+key+r' .*$',key+' '+value,scenario)
 (rt/'Camera.yfs').write_text(scenario)
 script='WAITFOR:GUI\nSLEEP:500\n'+'GUI:CLOSEMODAL\n'*4+'SLEEP:4100\nFILE:OPEN Camera.yfs\nGUI:CLICK mainDlg flyNow\nWAITFOR:FLYING\n'
-if scene=='cabin':script+='BTNFUNC:COCKPITVIEW\n'
+if pilot or scene=='cabin':script+='BTNFUNC:COCKPITVIEW\n'
 else:script+=f'FLIGHTCMD:LABAIM {x} {y} {z}\nFLIGHTCMD:LABVIEW {angle} 0\n'+('BTNFUNC:VIEWZOOM\n'*zoom)
 if action in ('fast','pull','roll'):script+='BTNFUNC:THROTTLEMAX\n'
 script+='REM START_LIVE\n'+('FLIGHTCMD:REPORT\nFLIGHTCMD:MODELCHECK\nSLEEP:100\n'*150)
@@ -62,6 +63,19 @@ try:
  u.SetForegroundWindow(window)
  u.SetCursorPos(4,4)
  time.sleep(.3)
+ if pilot:
+  def motion():
+   u.keybd_event(16,0,0,0)
+   time.sleep(.15)
+   u.keybd_event(112,0,0,0)
+   time.sleep(.35)
+   u.keybd_event(112,0,2,0)
+   u.keybd_event(16,0,2,0)
+   time.sleep(.35)
+  motion()
+  wait('PILOT_MOTION 0',5)
+  motion()
+  wait('PILOT_MOTION 1',5)
  mode={model:1,'canyon':1,'ridge':1,'chase':1,'pass':2,'ground':3}.get(scene)
  if mode:
   u.keybd_event(16,0,0,0)
@@ -74,6 +88,9 @@ try:
  start=time.monotonic()
  for i in range(192):
   time.sleep(max(0,start+i/24-time.monotonic()))
+  if pilot:
+   for n,key,up in ((21,40,0),(38,40,2),(82,39,0),(94,39,2),(111,37,0),(123,37,2)):
+    if i==n:u.keybd_event(key,0,up,0)
   if scene=='chase' and i in (38,70):u.keybd_event(39,0,0 if i==38 else 2,0)
   if scene==model:
    # One timed reversal, then neutral. Log actual aircraft response.
@@ -86,11 +103,14 @@ try:
  times=re.findall(r'V7REPORT time=([0-9.]+)',report)
  print('PASS TAKE',scene,elapsed,times[0],times[-1],len(times))
  assert float(times[-1])-float(times[0])>5
- if scene==model:
+ if scene==model or pilot:
   rows=[dict(re.findall(r'(\w+)=(-?[0-9.]+)',line)) for line in report.splitlines() if line.startswith('MODELCHECK ')]
   rates=[float(r['rollRate']) for r in rows]
   print('REVERSAL',model,len(rows),min(rates),max(rates),rates[-1],flush=True)
-  assert min(rates)<-1 and max(rates)>1 and abs(rates[-1])<4
+  if pilot:
+   print('PILOT CAMERA',model,'pitch',max(abs(float(r['pitchRate'])) for r in rows))
+   assert max(abs(float(r['pitchRate'])) for r in rows)>1
+  else:assert min(rates)<-1 and max(rates)>1 and abs(rates[-1])<4
   assert max(abs(float(r['rudder'])) for r in rows)<.001
  if scene in ('before','after','lite','ridge','canyon'):
   time.sleep(2)
