@@ -50,7 +50,7 @@ inline double drag(const Polar &p,double area,double a,double beta,double cl,dou
 }
 struct Gust {
  double t=0,strength=0,x=0,y=0,z=0;
- void update(double dt,int mode,double X,double Z,double agl,double nx,double nz){
+ void update(double dt,double mode,double X,double Z,double agl,double nx,double nz){
    t+=dt;
    strength+=(mode-strength)*(-std::expm1(-dt*.75));
    const double ground=smooth(agl/40)*(1-.9*smooth(agl/1350));

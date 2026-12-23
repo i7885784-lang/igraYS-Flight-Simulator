@@ -512,3 +512,36 @@ patch(sim,'if(rawKey==FSKEY_F1 && YSTRUE==FsGetKeyState(FSKEY_SHIFT)',r'''if(raw
                     continue;
                 }
                 if(rawKey==FSKEY_F1 && YSTRUE==FsGetKeyState(FSKEY_SHIFT)''')
+
+# Engine transient and manual roll calibration
+put(vehicle+'power.h',(stage/'power.h').read_text())
+patch(hdr,'#include "flow.h"','#include "flow.h"\n#include "power.h"')
+patch(hdr,'Flow::Wings wingFlow;', 'FlightPower::State engineLag; Flow::Wings wingFlow;')
+patch(hdr,'int CycleAir(){','double ReheatFraction() const {return engineLag.live ? engineLag.burn : (staAb==YSTRUE ? staThrottle:0.);} int CycleAir(){')
+patch(cpp,'wingFlow=Flow::Wings();localWind=','engineLag=FlightPower::State();wingFlow=Flow::Wings();localWind=')
+patch(cpp,'staThrottle=MoveDevice(ctlThrottle,staThrottle,1.0/0.5,dt);','''const auto *engineFit=FlightPower::find(GetIdentifier());
+    if(engineFit){
+        const double goal=(ctlAb==YSTRUE && chHasAb==YSTRUE)?1.:ctlThrottle;
+        staThrottle=FlightPower::follow(staThrottle,goal,dt,goal>staThrottle?engineFit->spool:engineFit->down);
+    }else staThrottle=MoveDevice(ctlThrottle,staThrottle,1.0/0.5,dt);''')
+patch(cpp,'const auto *flowJet=FlightEffects::profile(GetIdentifier());','''if(engineFit){
+        engineLag.step(*engineFit,dt,staThrottle,staAb==YSTRUE && chHasAb==YSTRUE?ctlThrottle:0.,
+            GetFuelLeft()>0 && IsActive()==YSTRUE && staPowerLoss!=YSTRUE);
+        staAb=engineLag.burn>.01?YSTRUE:YSFALSE;
+    }
+    const auto *flowJet=FlightEffects::profile(GetIdentifier());''')
+patch(cpp,'localWind.update(dt,airSetting,','localWind.update(dt,airSetting*(engineFit?engineFit->gust:1.),')
+patch(cpp,'else approach(staNozzleOpening,target,.45);','else approach(staNozzleOpening,engineLag.live?(1-engineLag.burn)*(1-.83*dry)+.84*engineLag.burn:target,.95);')
+patch(cpp,'thrust=GetThrust(staThrottle,staPosition.y(),v,staAb);','''if(engineLag.live){
+                thrust=GetThrust(staThrottle,staPosition.y(),v,YSFALSE)
+                    +engineLag.burn*(GetThrust(1.,staPosition.y(),v,YSTRUE)-GetThrust(1.,staPosition.y(),v,YSFALSE));
+            }else thrust=GetThrust(staThrottle,staPosition.y(),v,staAb);''')
+patch(cpp,'double dFuel;\n\tif(chHasAb==YSTRUE && staAb==YSTRUE)','''double dFuel;
+    if(engineLag.live)dFuel=chMilFuelConsume*staThrottle+(chAbFuelConsume-chMilFuelConsume)*engineLag.burn;
+    else if(chHasAb==YSTRUE && staAb==YSTRUE)''')
+patch(cpp,'inputROLL=GetInputROLL();','''inputROLL=GetInputROLL();
+        if(manualGameInput && ctlBankControllerSwitch!=YSTRUE)
+            if(const auto *fit=FlightPower::find(GetIdentifier()))
+                inputROLL*=FlightPower::rollScale(*fit,staV/FsGetMachOne(staPosition.y()+staBaseElevation));''')
+patch(cpp,'staThrottle=recvState.throttle;', 'engineLag=FlightPower::State();staThrottle=recvState.throttle;')
+patch(cpp,'staAb=((rec.flags','engineLag=FlightPower::State();staAb=((rec.flags')

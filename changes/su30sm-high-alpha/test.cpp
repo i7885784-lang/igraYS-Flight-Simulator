@@ -1,3 +1,4 @@
+#include "power.h"
 #include "flow.h"
 #include "pilot_view.h"
 #include "jet.h"
@@ -27,6 +28,28 @@ double exercise(double speed,double dt,bool release,double flowRate=0,double lim
  return peak*180/Pi;
 }
 int main(){
+ for(auto &t:FlightPower::fits){
+  assert(FlightEffects::profile(t.id));
+  for(double dt:{1./30,1./120}){
+   FlightPower::State s;
+   double dry=0,elapsed=0;
+   while(dry<.95 && elapsed<10){
+    dry=FlightPower::follow(dry,1,dt,t.spool);
+    s.step(t,dt,dry,0,true);elapsed+=dt;
+   }
+   assert(std::fabs(elapsed-t.spool)<.15 && s.burn==0);
+   elapsed=0;
+   while(s.burn<.95 && elapsed<10){
+    double prev=s.burn;
+    s.step(t,dt,1,1,true);elapsed+=dt;
+    assert(s.burn>prev && s.burn-prev<=dt/t.light+1e-8);
+   }
+   assert(std::fabs(elapsed-t.light)<.1);
+   s.step(t,dt,1,0,true);assert(s.burn>.8);
+   s.step(t,dt,1,1,false);assert(s.burn==0);
+   assert(FlightPower::rollScale(t,.6)>FlightPower::rollScale(t,1.5));
+  }
+ }
  double angle=0;
  for(int fps:{5,15,30,60,120}){
    PilotView::Head h;

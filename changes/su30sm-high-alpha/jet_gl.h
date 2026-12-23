@@ -261,7 +261,7 @@ static void engines(const Frame &f,const FsAirplaneProperty &p,Track &s,const V 
  const double command=sat(p.GetThrottle()),open=sat(p.GetNozzleOpening());
  const double mach=p.GetMach(),rho=FsGetAirDensity(f.p.y());
  for(int i=0;i<2;i++){
-  const double goal=p.JetRunning(i) && p.GetAfterBurner()==YSTRUE ? 1:0;
+  const double goal=p.JetRunning(i) ? p.ReheatFraction():0;
   double target=p.JetRunning(i)?command:0;
   s.hotGas[i]=reset?target:approach(s.hotGas[i],target,dt,.37,.31);
   const double gas=s.hotGas[i];
